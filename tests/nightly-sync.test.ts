@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { dealersToSync, fanOutBase, isCronAuthorized, monthsToSync, retryOnce } from "../src/lib/nightlySync";
+import { dealersToSync, fanOutBase, historyMonths, historyToCheck, isCronAuthorized, isStillRunning, monthsToSync, retryOnce } from "../src/lib/nightlySync";
 
 test("monthsToSync is the current IST month, plus the previous one in the first five days", () => {
   // 28 Nov 2026 23:00 IST
@@ -16,6 +16,46 @@ test("monthsToSync is the current IST month, plus the previous one in the first 
     { year: "2027", month: "1" },
     { year: "2026", month: "12" },
   ]);
+});
+
+test("historyMonths are the months before the current IST month, newest first, crossing the year", () => {
+  // 1 Feb 2027 00:30 IST (still 31 Jan in UTC)
+  assert.deepEqual(historyMonths(new Date("2027-01-31T19:00:00Z"), 3), [
+    { year: "2027", month: "1" },
+    { year: "2026", month: "12" },
+    { year: "2026", month: "11" },
+  ]);
+  assert.equal(historyMonths().length, 11);
+});
+
+test("historyToCheck skips months done tonight and takes the longest unchecked first", () => {
+  const now = new Date("2026-12-03T21:00:00Z");
+  const month = (m: string) => ({ year: "2026", month: m });
+  const run = (m: string, startedAt: string, ok: boolean | null) => ({ ...month(m), startedAt, ok });
+  const out = historyToCheck(
+    [month("11"), month("10"), month("9"), month("8"), month("7")],
+    [
+      run("11", "2026-12-03T20:00:00Z", true), // done an hour ago
+      run("10", "2026-12-03T20:00:10Z", false), // failed tonight: again, after the others
+      run("10", "2026-12-02T20:00:00Z", true),
+      run("9", "2026-12-02T20:00:00Z", true), // last night
+      run("7", "2026-12-02T19:00:00Z", null), // ran out of time last night
+    ],
+    now
+  );
+  assert.deepEqual(out, [
+    { ...month("8"), recompute: false }, // never checked
+    { ...month("7"), recompute: true },
+    { ...month("9"), recompute: false },
+    { ...month("10"), recompute: true },
+  ]);
+});
+
+test("isStillRunning only trusts an unfinished run while its function can still be alive", () => {
+  const now = new Date("2026-12-03T21:00:00Z");
+  assert.equal(isStillRunning([{ startedAt: "2026-12-03T20:59:30Z", finishedAt: null }], now), true);
+  assert.equal(isStillRunning([{ startedAt: "2026-12-03T20:55:00Z", finishedAt: null }], now), false);
+  assert.equal(isStillRunning([{ startedAt: "2026-12-03T20:59:30Z", finishedAt: "2026-12-03T20:59:40Z" }], now), false);
 });
 
 test("isCronAuthorized needs the exact bearer secret, and a configured one", () => {

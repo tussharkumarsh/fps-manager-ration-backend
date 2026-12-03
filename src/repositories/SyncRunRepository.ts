@@ -56,8 +56,21 @@ export class SyncRunRepository {
     if (error) throw new Error(`SyncRunRepository.finish: ${error.message}`);
   }
 
-  /** This dealer's most recent runs, newest first. */
-  async recent(fpsId: string, limit = 20): Promise<SyncRun[]> {
+  /** This dealer's most recent runs of the given jobs, newest first. */
+  async recentOf(fpsId: string, jobs: string[], limit = 200): Promise<SyncRun[]> {
+    const { data, error } = await supabase
+      .from("sync_runs")
+      .select("*")
+      .eq("fps_id", fpsId.trim())
+      .in("job", jobs)
+      .order("started_at", { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(`SyncRunRepository.recentOf: ${error.message}`);
+    return ((data as SyncRunRow[]) || []).map(toRun);
+  }
+
+  /** This dealer's most recent runs, newest first (a night is up to about 15, more with retries). */
+  async recent(fpsId: string, limit = 40): Promise<SyncRun[]> {
     const { data, error } = await supabase
       .from("sync_runs")
       .select("*")

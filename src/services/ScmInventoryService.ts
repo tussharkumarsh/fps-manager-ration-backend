@@ -21,9 +21,12 @@ export class ScmInventoryService {
      * earlier allotment rows for the month; real truck-chit rows are kept and
      * take precedence), then rebuilds the stock summary from this month on.
      * `changed` is how many stored figures differed from the portal's: 0
-     * means what was saved was already up to date.
+     * means what was saved was already up to date. `portalEmpty` means the
+     * portal has nothing for the month; it drops old months after a while, so
+     * that never removes what is saved.
+     * `onlyIfChanged` skips rebuilding the summary when nothing changed.
      */
-    async syncAllotment(fpsId: string, year: string, month: string, distCode: string) {
+    async syncAllotment(fpsId: string, year: string, month: string, distCode: string, onlyIfChanged = false) {
         const afsoCode = afsoCodeFor(fpsId);
         // Names are only sent along with the codes (the portal answers by
         // code), so a directory lookup failure just leaves them blank.
@@ -79,12 +82,15 @@ export class ScmInventoryService {
         const stored = (await this.repo.getMonthTransactions(fpsId, year, month)).filter(
             (r) => r.truckChitNo.startsWith(ALLOTMENT_PREFIX) && ctypes.includes(r.truckChitNo.slice(ALLOTMENT_PREFIX.length))
         );
-        const changed = countAllotmentChanges(stored, keep);
-        await this.repo.upsertTransactions(keep);
-        await this.repo.deleteStaleAllotmentRows(fpsId, year, month, ctypes, keep.map((r) => r.sourceIdentifier));
-        await this.recomputeFrom(fpsId, year, month);
+        const portalEmpty = keep.length === 0;
+        const changed = portalEmpty ? 0 : countAllotmentChanges(stored, keep);
+        if (!portalEmpty) {
+            await this.repo.upsertTransactions(keep);
+            await this.repo.deleteStaleAllotmentRows(fpsId, year, month, ctypes, keep.map((r) => r.sourceIdentifier));
+        }
+        if (changed > 0 || !onlyIfChanged) await this.recomputeFrom(fpsId, year, month);
         const summary = await this.repo.getSummaryForMonth(fpsId, year, month);
-        return { allotmentRows: keep.length, changed, summary, warnings };
+        return { allotmentRows: keep.length, changed, portalEmpty, summary, warnings };
     }
 
     async recomputeYear(fpsId: string, year: string): Promise<void> {

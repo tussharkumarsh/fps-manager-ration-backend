@@ -14,6 +14,22 @@
     {
       "path": "/cron/nightly",
       "schedule": "30 17 * * *"
+    },
+    {
+      "path": "/cron/history",
+      "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/cron/history",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/cron/history",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/cron/history",
+      "schedule": "0 22 * * *"
     }
   ]
 }
