@@ -11,14 +11,6 @@ export class InventoryService {
   private govStockRepo = new GovStockRepository();
   private govApiClient = new GovApiClient();
 
-  async getItems(fpsId: string): Promise<InventoryItem[]> {
-    return this.inventoryRepo.getItems(fpsId);
-  }
-
-  async addItem(fpsId: string, item: Omit<InventoryItem, "id">): Promise<InventoryItem> {
-    return this.inventoryRepo.addItem(fpsId, item);
-  }
-
   /**
    * Ledger for a month, joined against live transaction totals: tx-linked
    * items (wheat/rice/sugar/jowar) always reflect actual synced
@@ -97,26 +89,6 @@ export class InventoryService {
     distributed: number
   ): Promise<InventoryLedgerEntry> {
     return this.inventoryRepo.setManualDistributed(fpsId, year, month, itemId, distributed);
-  }
-
-  /**
-   * A full year's ledger per item, month by month — powers the "All
-   * Months" monthwise table view. Reuses getMonthLedger (which already
-   * joins live transaction totals for tx-linked items) for each of the 12
-   * months, so it stays consistent with the single-month view.
-   */
-  async getYearLedger(
-    fpsId: string,
-    year: string
-  ): Promise<{ items: InventoryItem[]; monthly: Record<string, InventoryLedgerEntry[]> }> {
-    const items = await this.inventoryRepo.getItems(fpsId);
-    const months = Array.from({ length: 12 }, (_, i) => String(i + 1));
-    const monthly: Record<string, InventoryLedgerEntry[]> = {};
-    for (const month of months) {
-      const { ledger } = await this.getMonthLedger(fpsId, year, month);
-      monthly[month] = ledger;
-    }
-    return { items, monthly };
   }
 
   async clearAll(fpsId: string): Promise<void> {

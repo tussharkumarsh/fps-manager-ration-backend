@@ -49,16 +49,6 @@ router.get("/", asyncRoute(async (req, res) => {
   res.json({ success: true, items, ledger });
 }));
 
-router.post("/items", asyncRoute(async (req, res) => {
-  const { fpsId, name, unit } = req.body ?? {};
-  if (!fpsId || !name || !unit) {
-    res.status(400).json({ error: "fpsId, name and unit are required" });
-    return;
-  }
-  const item = await inventoryService.addItem(fpsId, { name, unit, txField: "", active: true });
-  res.json({ success: true, item });
-}));
-
 router.post("/ledger", asyncRoute(async (req, res) => {
   const { fpsId, year, month, itemId, received, distributed } = req.body ?? {};
   if (!fpsId || !year || !month || !itemId) {
@@ -75,18 +65,6 @@ router.post("/ledger", asyncRoute(async (req, res) => {
     return;
   }
   res.json({ success: true, entry });
-}));
-
-/** Full-year, monthwise ledger for a single dealer — powers the "All Months" table view. */
-router.get("/yearly", asyncRoute(async (req, res) => {
-  const fpsId = String(req.query.fpsId || "");
-  const year = String(req.query.year || "");
-  if (!fpsId || !year) {
-    res.status(400).json({ error: "fpsId and year are required" });
-    return;
-  }
-  const { items, monthly } = await inventoryService.getYearLedger(fpsId, year);
-  res.json({ success: true, items, monthly });
 }));
 
 /** Reference-only snapshot from the government's own stock register — read from local storage, never live. */

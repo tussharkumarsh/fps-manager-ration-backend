@@ -20,11 +20,6 @@ export interface FpsDirectoryEntry {
   fetchedAt: string;
 }
 
-/** AFSO office code of an FPS number (its first 7 digits). */
-export function officeCodeOf(fpsId: string): string {
-  return fpsId.trim().slice(0, 7);
-}
-
 export function isValidOfficeCode(v: unknown): v is string {
   return typeof v === "string" && /^\d{7}$/.test(v.trim());
 }

@@ -22,7 +22,7 @@ npm run build && npm start   # production
 - `src/routes/*` — Express routes, all gated by `internalAuth` middleware (checks `x-internal-key` header). Only `fps-manager-ration`'s own server-side API routes call this service — never a browser directly.
 - `src/services/*` — business logic (auth, sync against the government ePOS portal, inventory ledger math), ported 1:1 from the old Next.js `src/server/services`.
 - `src/repositories/*` — Supabase-backed data access, replacing the old Blob/xlsx repositories.
-- `src/clients/GovApiClient.ts` + `src/lib/eposParser.ts` — fetches and parses transaction data from the Maharashtra ePOS government portal.
+- `src/clients/GovApiClient.ts` + `src/lib/eposJsonParser.ts` — fetches and parses transaction data from the Maharashtra ePOS government portal.
 
 ## Data model
 

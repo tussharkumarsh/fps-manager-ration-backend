@@ -14,17 +14,23 @@ const repo = new OtherShopRepository();
 const directoryRepo = new FpsDirectoryRepository();
 const govApi = new GovApiClient();
 
-/** Portal directory entries for the given FPS numbers (?ids=a,b,c). */
-router.get("/directory", asyncRoute(async (req, res) => {
-  const ids = String(req.query.ids || "")
+/** The distinct valid FPS numbers of an `ids=a,b,c` query; null when more than 500 were sent. */
+function parseShopIds(raw: unknown): string[] | null {
+  const ids = String(raw || "")
     .split(",")
     .map((s) => s.trim())
     .filter((s) => isValidShopFpsId(s));
-  if (ids.length > 500) {
+  return ids.length > 500 ? null : Array.from(new Set(ids));
+}
+
+/** Portal directory entries for the given FPS numbers (?ids=a,b,c). */
+router.get("/directory", asyncRoute(async (req, res) => {
+  const ids = parseShopIds(req.query.ids);
+  if (!ids) {
     res.status(400).json({ error: "Too many ids" });
     return;
   }
-  res.json({ success: true, entries: await directoryRepo.listByIds(Array.from(new Set(ids))) });
+  res.json({ success: true, entries: await directoryRepo.listByIds(ids) });
 }));
 
 /** Fetches one AFSO office's shop list from the portal and stores it (a live portal call). */
@@ -50,15 +56,12 @@ router.get("/profiles", asyncRoute(async (req, res) => {
     res.status(400).json({ error: "fpsId is required" });
     return;
   }
-  const ids = String(req.query.ids || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => isValidShopFpsId(s));
-  if (ids.length > 500) {
+  const ids = parseShopIds(req.query.ids);
+  if (!ids) {
     res.status(400).json({ error: "Too many ids" });
     return;
   }
-  res.json({ success: true, profiles: await profileRepo.listByIds(fpsId, Array.from(new Set(ids))) });
+  res.json({ success: true, profiles: await profileRepo.listByIds(fpsId, ids) });
 }));
 
 /** Saves shop-report profiles (the caller keeps only shops related to the dealer). */

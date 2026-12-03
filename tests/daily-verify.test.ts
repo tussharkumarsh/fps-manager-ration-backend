@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseDailyTotals, summarizeDaily, summarizeByDate, compareDaily } from '../src/lib/dailyVerify';
+import { parseDailyTotals, summarizeByDate, compareDaily } from '../src/lib/dailyVerify';
 import type { Transaction } from '../src/types';
 
 // Shape of one day from the portal's Epos_Spring/fps/dateWiseTransDetails
@@ -34,17 +34,14 @@ test('parseDailyTotals reads a portal day into ISO date, cards and canonical com
     assert.deepEqual(parseDailyTotals(null), []);
 });
 
-test('summarizeDaily totals our sales per calendar day of the month, counting distinct cards', () => {
-    const days = summarizeDaily(
+test('summarizeByDate totals our sales per day, counting distinct cards', () => {
+    const days = summarizeByDate(
         [
             txn('A', '2026-11-06 10:00', { wheat: 100, rice: 150 }),
             txn('A', '2026-11-06 12:00', { wheat: 30.5, rice: 14 }),
             txn('B', '2026-11-06 13:00', { sugar: 12 }, { Bajra: 2 }),
             txn('C', '2026-11-07 09:00', { jowar: 5 }),
-            txn('D', '2026-10-31 09:00', { wheat: 9 }),
-        ],
-        '2026',
-        '11'
+        ]
     );
     assert.deepEqual(days, [
         { date: '2026-11-06', cards: 2, qty: { Wheat: 130.5, Rice: 164, Sugar: 12, Bajra: 2 } },

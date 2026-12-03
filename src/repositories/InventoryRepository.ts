@@ -111,14 +111,6 @@ export class InventoryRepository {
     return items;
   }
 
-  async addItem(fpsId: string, item: Omit<InventoryItem, "id">): Promise<InventoryItem> {
-    await this.getItems(fpsId); // ensures defaults are seeded first
-    const newItem: InventoryItem = { ...item, id: generateItemId() };
-    const { error } = await supabase.from("inventory_items").insert(itemToRow(fpsId, newItem));
-    if (error) throw new Error(`InventoryRepository.addItem: ${error.message}`);
-    return newItem;
-  }
-
   async getLedgerForMonth(fpsId: string, year: string, month: string): Promise<InventoryLedgerEntry[]> {
     const { data, error } = await supabase
       .from("inventory_ledger")

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { isValidOfficeCode, officeCodeOf, parseAfsoOwners } from "../src/lib/fpsDirectory";
+import { isValidOfficeCode, parseAfsoOwners } from "../src/lib/fpsDirectory";
 
 test("parses the portal's AFSO owner list", () => {
   const rows = parseAfsoOwners(
@@ -35,8 +35,7 @@ test("a non-list response is a format change, not an empty office", () => {
   assert.throws(() => parseAfsoOwners({ error: "x" }, "1512095"), /not a list/);
 });
 
-test("office codes are the first 7 digits of an FPS number", () => {
-  assert.equal(officeCodeOf("151209300100"), "1512093");
+test("office codes are exactly 7 digits", () => {
   assert.equal(isValidOfficeCode("1512095"), true);
   assert.equal(isValidOfficeCode("151209"), false);
   assert.equal(isValidOfficeCode("15120955"), false);

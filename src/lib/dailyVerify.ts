@@ -1,5 +1,4 @@
 import { normalizeCommodity, TX_FIELD_TO_COMMODITY, type TxField } from "./commodity";
-import { transactionsInDateMonth } from "./scmSummary";
 import type { Transaction } from "../types";
 
 /**
@@ -67,11 +66,6 @@ export function parseDailyTotals(body: unknown): DayTotals[] {
       return { date: isoDate(day.transdate ?? day.date), cards: toNumber(day.avilcards), qty };
     })
     .filter((d) => d.date.length === 10);
-}
-
-/** Our sales dated in the given calendar month, totalled per day. */
-export function summarizeDaily(txns: Transaction[], year: string, month: string): DayTotals[] {
-  return summarizeByDate(transactionsInDateMonth(txns, year, month));
 }
 
 /**
