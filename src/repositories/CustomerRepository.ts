@@ -62,6 +62,7 @@ export class CustomerRepository {
         .from("customers")
         .select(CUSTOMER_LIST_COLUMNS)
         .eq("fps_id", fpsId.trim())
+        .order("src_no")
         .range(from, to)
         .returns<CustomerRow[]>()
     );
@@ -95,7 +96,7 @@ export class CustomerRepository {
     // would otherwise build a query string with hundreds of values, which
     // risks hitting a request/URL size limit on Supabase's REST gateway.
     const existingRows = await fetchAllRows<CustomerRow>((from, to) =>
-      supabase.from("customers").select("*").eq("fps_id", trimmed).range(from, to)
+      supabase.from("customers").select("*").eq("fps_id", trimmed).order("src_no").range(from, to)
     );
 
     const existingBySrcNo = new Map(existingRows.map((r) => [r.src_no, r]));
@@ -129,7 +130,7 @@ export class CustomerRepository {
   /** Every stored row for this dealer, as raw rows (for merge bookkeeping). */
   async getRows(fpsId: string): Promise<CustomerRow[]> {
     return fetchAllRows<CustomerRow>((from, to) =>
-      supabase.from("customers").select("*").eq("fps_id", fpsId.trim()).range(from, to)
+      supabase.from("customers").select("*").eq("fps_id", fpsId.trim()).order("src_no").range(from, to)
     );
   }
 

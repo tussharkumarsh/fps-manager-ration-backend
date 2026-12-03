@@ -83,6 +83,7 @@ export class BeneficiaryImportRepository {
         .select("*")
         .eq("fps_id", fpsId.trim())
         .order("imported_at", { ascending: false })
+        .order("id")
         .range(from, to)
     );
     const latest = new Map<string, ImportRow>();

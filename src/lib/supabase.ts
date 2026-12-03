@@ -21,6 +21,10 @@ const PAGE_SIZE = 1000;
  * query for a given [from, to] range (re-invoked each page, since a
  * Postgrest builder can't be replayed after it resolves), and this pages
  * through every row.
+ *
+ * The query must end in an `.order()` on a unique key: without a fixed order
+ * Postgres may arrange each page differently, so some rows come back twice
+ * and others not at all.
  */
 export async function fetchAllRows<T>(
   buildQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>

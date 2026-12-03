@@ -141,6 +141,7 @@ export class ScmInventoryRepository {
                 .eq("fps_id", fpsId.trim())
                 .eq("year", String(year).trim())
                 .eq("month", String(month).trim())
+                .order("source_identifier")
                 .range(from, to)
         );
         return data.map((row) => ({

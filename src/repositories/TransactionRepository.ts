@@ -94,6 +94,8 @@ export class TransactionRepository {
         .eq("fps_id", fpsId.trim())
         .eq("year", String(year).trim())
         .eq("month", String(month).trim())
+        .order("sl_no")
+        .order("row_key")
         .range(from, to)
     );
     return rows.map(rowToTxn);
@@ -107,6 +109,7 @@ export class TransactionRepository {
         .select("year, month, date")
         .eq("fps_id", fpsId.trim())
         .in("year", years.map((y) => String(y).trim()))
+        .order("row_key")
         .range(from, to)
     );
     return rows.map((r) => ({ year: r.year, month: r.month, date: r.date || "" }));
@@ -114,7 +117,7 @@ export class TransactionRepository {
 
   async getAll(fpsId: string): Promise<StoredTransaction[]> {
     const rows = await fetchAllRows<TransactionRow>((from, to) =>
-      supabase.from("transactions").select("*").eq("fps_id", fpsId.trim()).range(from, to)
+      supabase.from("transactions").select("*").eq("fps_id", fpsId.trim()).order("date").order("row_key").range(from, to)
     );
     return rows.map(rowToTxn);
   }
