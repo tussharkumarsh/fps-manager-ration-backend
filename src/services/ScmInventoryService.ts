@@ -5,6 +5,7 @@ import { TransactionRepository } from "../repositories/TransactionRepository";
 import { MonthLockRepository } from "../repositories/MonthLockRepository";
 import { FpsDirectoryRepository } from "../repositories/FpsDirectoryRepository";
 import { buildMonthSummary, transactionsInDateMonth } from "../lib/scmSummary";
+import { countAllotmentChanges } from "../lib/scmReceived";
 import { currentIstYearMonth, monthsFrom, previousMonth } from "../lib/ids";
 import type { ScmInventoryTransaction } from "../types";
 
@@ -19,6 +20,8 @@ export class ScmInventoryService {
      * from the SCM portal, stores it as the month's received stock (replacing
      * earlier allotment rows for the month; real truck-chit rows are kept and
      * take precedence), then rebuilds the stock summary from this month on.
+     * `changed` is how many stored figures differed from the portal's: 0
+     * means what was saved was already up to date.
      */
     async syncAllotment(fpsId: string, year: string, month: string, distCode: string) {
         const afsoCode = afsoCodeFor(fpsId);
@@ -73,11 +76,15 @@ export class ScmInventoryService {
         // left without allotment rows midway.
         const ctypes = replaceableCtypes(ALLOTMENT_TYPES.map((t) => t.ctype), failedCtypes);
         const keep = rows.filter((r) => ctypes.includes(r.truckChitNo.slice(ALLOTMENT_PREFIX.length)));
+        const stored = (await this.repo.getMonthTransactions(fpsId, year, month)).filter(
+            (r) => r.truckChitNo.startsWith(ALLOTMENT_PREFIX) && ctypes.includes(r.truckChitNo.slice(ALLOTMENT_PREFIX.length))
+        );
+        const changed = countAllotmentChanges(stored, keep);
         await this.repo.upsertTransactions(keep);
         await this.repo.deleteStaleAllotmentRows(fpsId, year, month, ctypes, keep.map((r) => r.sourceIdentifier));
         await this.recomputeFrom(fpsId, year, month);
         const summary = await this.repo.getSummaryForMonth(fpsId, year, month);
-        return { allotmentRows: keep.length, summary, warnings };
+        return { allotmentRows: keep.length, changed, summary, warnings };
     }
 
     async recomputeYear(fpsId: string, year: string): Promise<void> {

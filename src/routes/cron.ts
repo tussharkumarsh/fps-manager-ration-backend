@@ -84,7 +84,7 @@ router.get("/dealer", async (req, res) => {
       detail = `${r.transactions.length} record(s)`;
     } else {
       const r = await retryOnce(() => scmService.syncAllotment(fpsId, year, month, dealer.distCode), 10_000);
-      detail = `${r.allotmentRows} allotment row(s)${r.warnings.length ? `; ${r.warnings.length} skipped` : ""}`;
+      detail = `${r.allotmentRows} allotment row(s), ${r.changed} changed${r.warnings.length ? `; ${r.warnings.length} skipped` : ""}`;
     }
     await runs.finish(runId, true, detail);
     res.json({ success: true, detail });

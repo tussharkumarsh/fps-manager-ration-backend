@@ -2,15 +2,19 @@ import { Router } from "express";
 import { asyncRoute } from "../middleware/errors";
 import { InventoryService } from "../services/InventoryService";
 import { AuthService } from "../services/AuthService";
+import { ScmInventoryRepository } from "../repositories/ScmInventoryRepository";
+import { withScmReceived } from "../lib/scmReceived";
 
 const router = Router();
 const inventoryService = new InventoryService();
 const authService = new AuthService();
+const scmRepo = new ScmInventoryRepository();
 
 /**
  * Every dealer's inventory ledger for a given month, tagged with which
  * dealer each row belongs to — the admin "collective view" across all FPS
- * accounts.
+ * accounts. Received stock is the SCM figure stored by the last sync (never a
+ * live portal call); `dealers` says when that was for each of them.
  */
 router.get("/all-dealers", asyncRoute(async (req, res) => {
   const year = String(req.query.year || "");
@@ -23,18 +27,22 @@ router.get("/all-dealers", asyncRoute(async (req, res) => {
   const dealers = users.filter((u) => u.role === "dealer");
   const results = await Promise.all(
     dealers.map(async (d) => {
-      const { items, ledger } = await inventoryService.getMonthLedger(d.fpsId, year, month);
+      const [{ items, ledger }, summary, scmSyncedAt] = await Promise.all([
+        inventoryService.getMonthLedger(d.fpsId, year, month),
+        scmRepo.getSummaryForMonth(d.fpsId, year, month),
+        scmRepo.lastAllotmentSync(d.fpsId, year, month),
+      ]);
       const itemsById = new Map(items.map((i) => [i.id, i]));
-      return ledger.map((entry) => ({
+      const rows = withScmReceived(items, ledger, summary).map((entry) => ({
         ...entry,
         dealerName: d.displayName,
         itemName: itemsById.get(entry.itemId)?.name ?? entry.itemId,
         unit: itemsById.get(entry.itemId)?.unit ?? "",
       }));
+      return { rows, dealer: { fpsId: d.fpsId, dealerName: d.displayName, active: d.active, scmSyncedAt } };
     })
   );
-  const rows = results.flat();
-  res.json({ success: true, rows });
+  res.json({ success: true, rows: results.flatMap((r) => r.rows), dealers: results.map((r) => r.dealer) });
 }));
 
 router.get("/", asyncRoute(async (req, res) => {

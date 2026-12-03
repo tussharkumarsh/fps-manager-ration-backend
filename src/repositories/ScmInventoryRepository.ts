@@ -84,6 +84,22 @@ export class ScmInventoryRepository {
         if (error) throw new Error(`ScmInventoryRepository.deleteStaleAllotmentRows: ${error.message}`);
     }
 
+    /** When this month's allotment was last fetched from the portal and stored; null when it never was. */
+    async lastAllotmentSync(fpsId: string, year: string, month: string): Promise<string | null> {
+        const { data, error } = await supabase
+            .from("scm_inventory_transactions")
+            .select("imported_at")
+            .eq("fps_id", fpsId.trim())
+            .eq("year", String(year).trim())
+            .eq("month", String(month).trim())
+            .like("truck_chit_no", "ALLOT-%")
+            .order("imported_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+        if (error) throw new Error(`ScmInventoryRepository.lastAllotmentSync: ${error.message}`);
+        return (data as { imported_at: string } | null)?.imported_at ?? null;
+    }
+
     async getSummaryForMonth(fpsId: string, year: string, month: string): Promise<InventoryMonthlySummary[]> {
         const { data, error } = await supabase
             .from("scm_inventory_summary")
