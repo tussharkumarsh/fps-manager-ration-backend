@@ -3,7 +3,7 @@ import { asyncRoute } from "../middleware/errors";
 import { InventoryService } from "../services/InventoryService";
 import { AuthService } from "../services/AuthService";
 import { ScmInventoryRepository } from "../repositories/ScmInventoryRepository";
-import { withScmReceived } from "../lib/scmReceived";
+import { ledgerWithStock, sumStock } from "../lib/stockFigures";
 
 const router = Router();
 const inventoryService = new InventoryService();
@@ -13,8 +13,9 @@ const scmRepo = new ScmInventoryRepository();
 /**
  * Every dealer's inventory ledger for a given month, tagged with which
  * dealer each row belongs to — the admin "collective view" across all FPS
- * accounts. Received stock is the SCM figure stored by the last sync (never a
- * live portal call); `dealers` says when that was for each of them.
+ * accounts. Stock is the saved government register's, or the saved SCM
+ * allotment where a month has no register yet (never a live portal call);
+ * `dealers` says when each one's SCM allotment was last saved.
  */
 router.get("/all-dealers", asyncRoute(async (req, res) => {
   const year = String(req.query.year || "");
@@ -27,13 +28,13 @@ router.get("/all-dealers", asyncRoute(async (req, res) => {
   const dealers = users.filter((u) => u.role === "dealer");
   const results = await Promise.all(
     dealers.map(async (d) => {
-      const [{ items, ledger }, summary, scmSyncedAt] = await Promise.all([
+      const [{ items, ledger }, stock, scmSyncedAt] = await Promise.all([
         inventoryService.getMonthLedger(d.fpsId, year, month),
-        scmRepo.getSummaryForMonth(d.fpsId, year, month),
+        inventoryService.getMonthStock(d.fpsId, year, month),
         scmRepo.lastAllotmentSync(d.fpsId, year, month),
       ]);
       const itemsById = new Map(items.map((i) => [i.id, i]));
-      const rows = withScmReceived(items, ledger, summary).map((entry) => ({
+      const rows = ledgerWithStock(items, ledger, stock).map((entry) => ({
         ...entry,
         dealerName: d.displayName,
         itemName: itemsById.get(entry.itemId)?.name ?? entry.itemId,
@@ -43,6 +44,26 @@ router.get("/all-dealers", asyncRoute(async (req, res) => {
     })
   );
   res.json({ success: true, rows: results.flatMap((r) => r.rows), dealers: results.map((r) => r.dealer) });
+}));
+
+/**
+ * Stock per commodity (wheat, rice, sugar, jowar, saree) for a ration month,
+ * or over all of them with month=ALL; of one dealer (fpsId), or of every
+ * dealer together without it.
+ */
+router.get("/stock", asyncRoute(async (req, res) => {
+  const fpsId = String(req.query.fpsId || "");
+  const year = String(req.query.year || "");
+  const month = String(req.query.month || "");
+  if (!month || (month !== "ALL" && !year)) {
+    res.status(400).json({ error: "year and month (or month=ALL) are required" });
+    return;
+  }
+  const ids = fpsId ? [fpsId] : (await authService.listUsers()).filter((u) => u.role === "dealer").map((u) => u.fpsId);
+  const perDealer = await Promise.all(
+    ids.map((id) => (month === "ALL" ? inventoryService.getAllMonthsStock(id) : inventoryService.getMonthStock(id, year, month)))
+  );
+  res.json({ success: true, stock: perDealer.length === 1 ? perDealer[0] : perDealer.length > 0 ? sumStock(perDealer) : [] });
 }));
 
 router.get("/", asyncRoute(async (req, res) => {

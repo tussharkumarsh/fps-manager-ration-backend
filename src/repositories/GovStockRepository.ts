@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabase";
+import { supabase, fetchAllRows } from "../lib/supabase";
 import type { GovStockRegisterEntry } from "../types";
 
 interface GovStockRow {
@@ -66,6 +66,21 @@ export class GovStockRepository {
       .eq("month", String(month).trim());
     if (error) throw new Error(`GovStockRepository.getForMonth: ${error.message}`);
     return (data as GovStockRow[]).map(rowToEntry);
+  }
+
+  /** Every saved register entry of a dealer, all months. */
+  async getAll(fpsId: string): Promise<GovStockRegisterEntry[]> {
+    const rows = await fetchAllRows<GovStockRow>((from, to) =>
+      supabase
+        .from("gov_stock_register")
+        .select("*")
+        .eq("fps_id", fpsId.trim())
+        .order("year")
+        .order("month")
+        .order("commodity")
+        .range(from, to)
+    );
+    return rows.map(rowToEntry);
   }
 
   async replaceForMonth(

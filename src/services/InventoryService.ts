@@ -1,8 +1,11 @@
 import { InventoryRepository } from "../repositories/InventoryRepository";
 import { TransactionRepository } from "../repositories/TransactionRepository";
 import { GovStockRepository } from "../repositories/GovStockRepository";
+import { ScmInventoryRepository } from "../repositories/ScmInventoryRepository";
 import { GovApiClient } from "../clients/GovApiClient";
 import { carryOverAllotment, withAllotment } from "../lib/schemeAllotment";
+import { isBlankRegister } from "../lib/blankGuard";
+import { monthStock, stockOverMonths, sumSales, type StockFigure } from "../lib/stockFigures";
 import type { InventoryItem, InventoryLedgerEntry, GovStockRegisterEntry } from "../types";
 
 export class InventoryService {
@@ -10,6 +13,7 @@ export class InventoryService {
   private transactionRepo = new TransactionRepository();
   private govStockRepo = new GovStockRepository();
   private govApiClient = new GovApiClient();
+  private scmRepo = new ScmInventoryRepository();
 
   /**
    * Ledger for a month, joined against live transaction totals: tx-linked
@@ -91,6 +95,32 @@ export class InventoryService {
     return this.inventoryRepo.setManualDistributed(fpsId, year, month, itemId, distributed);
   }
 
+  /** A dealer's stock per commodity for one ration month, from saved data only (see stockFigures). */
+  async getMonthStock(fpsId: string, year: string, month: string): Promise<StockFigure[]> {
+    const [register, scm, sales] = await Promise.all([
+      this.govStockRepo.getForMonth(fpsId, year, month),
+      this.scmRepo.getSummaryForMonth(fpsId, year, month),
+      this.transactionRepo.getForMonth(fpsId, year, month),
+    ]);
+    return monthStock(register, scm, sumSales(sales));
+  }
+
+  /** The same over every month with saved stock or sales. */
+  async getAllMonthsStock(fpsId: string): Promise<StockFigure[]> {
+    const [register, scm, sales] = await Promise.all([
+      this.govStockRepo.getAll(fpsId),
+      this.scmRepo.getAllSummaries(fpsId),
+      this.transactionRepo.getAll(fpsId),
+    ]);
+    const keyOf = (r: { year: string; month: string }) => Number(r.year) * 12 + Number(r.month);
+    const months = Array.from(new Set([...register, ...scm, ...sales].map(keyOf))).sort((a, b) => a - b);
+    return stockOverMonths(
+      months.map((m) =>
+        monthStock(register.filter((r) => keyOf(r) === m), scm.filter((r) => keyOf(r) === m), sumSales(sales.filter((r) => keyOf(r) === m)))
+      )
+    );
+  }
+
   async clearAll(fpsId: string): Promise<void> {
     await this.inventoryRepo.clearAll(fpsId);
     await this.govStockRepo.clearAll(fpsId);
@@ -110,8 +140,8 @@ export class InventoryService {
     const entries = await this.govApiClient.fetchStockRegister(distCode, fpsId, month, year);
     const stored = await this.govStockRepo.getForMonth(fpsId, year, month);
     // An empty register (a month folded into another allocation, or a portal
-    // hiccup) must never wipe what's already stored.
-    if (entries.length === 0) return stored;
+    // hiccup), or one without a single figure, must never wipe what's already stored.
+    if (entries.length === 0 || (stored.length > 0 && isBlankRegister(entries))) return stored;
 
     // The register reports allotment as 0; take it from the allotment report
     // instead. Best effort — if it can't be fetched, keep the stored figures.

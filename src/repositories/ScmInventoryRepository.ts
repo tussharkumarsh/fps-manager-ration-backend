@@ -113,6 +113,22 @@ export class ScmInventoryRepository {
         return ((data as SummaryRowDb[]) || []).map(rowToSummary);
     }
 
+    /** The stored summary of every month. */
+    async getAllSummaries(fpsId: string): Promise<InventoryMonthlySummary[]> {
+        const rows = await fetchAllRows<SummaryRowDb>((from, to) =>
+            supabase
+                .from("scm_inventory_summary")
+                .select("*")
+                .eq("fps_id", fpsId.trim())
+                .order("year")
+                .order("month")
+                .order("scheme")
+                .order("commodity")
+                .range(from, to)
+        );
+        return rows.map(rowToSummary);
+    }
+
     async replaceSummaryRows(fpsId: string, year: string, month: string, rows: InventoryMonthlySummary[]): Promise<number> {
         if (rows.length === 0) {
             const { error } = await supabase.from("scm_inventory_summary").delete().eq("fps_id", fpsId.trim()).eq("year", year).eq("month", month);
