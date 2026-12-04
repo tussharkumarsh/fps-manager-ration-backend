@@ -6,6 +6,7 @@ import { ScmInventoryService } from "./ScmInventoryService";
 import { InventoryService } from "./InventoryService";
 import { currentIstYearMonth, withTimeout } from "../lib/ids";
 import { noAllocationMonths } from "../lib/allocationCoverage";
+import { assertQuantities, hasQuantity, keepSavedQuantities } from "../lib/blankGuard";
 
 /** Follow-up work after a sync must finish by this point of the request (Vercel maxDuration is 60s). */
 const BEST_EFFORT_DEADLINE_MS = 50_000;
@@ -185,7 +186,13 @@ export class SyncService {
     month: string,
     status: MonthLock["status"]
   ): Promise<{ transactions: Transaction[]; unknownColumns: string[] }> {
-    const { transactions, unknownColumns } = await this.govApi.fetchTransactions(distCode, fpsId, month, year);
+    const { transactions: fetched, unknownColumns } = await this.govApi.fetchTransactions(distCode, fpsId, month, year);
+
+    // Records without quantities are a portal fault and never replace saved ones.
+    assertQuantities(fetched);
+    const transactions = fetched.every(hasQuantity)
+      ? fetched
+      : keepSavedQuantities(fetched, await this.txnRepo.getForMonth(fpsId, year, month));
 
     // A historical month that comes back with zero records is NOT locked as
     // permanently synced — an empty response can be a transient gov-server
