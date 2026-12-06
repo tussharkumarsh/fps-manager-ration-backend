@@ -19,6 +19,7 @@ export interface UserProfile {
   role: "dealer" | "admin";
   createdAt: string;
   active: boolean;
+  visibleSchemes?: string[];
 }
 
 export class AuthService {
@@ -65,6 +66,15 @@ export class AuthService {
     if (!user) return null;
     const { passwordHash: _passwordHash, ...profile } = user;
     return profile;
+  }
+
+  /** Saves which schemes the user sees in Customer Master (trimmed, de-duplicated). */
+  async setVisibleSchemes(fpsId: string, schemes: string[]): Promise<boolean> {
+    const user = await this.userRepo.findByFpsId(fpsId.trim());
+    if (!user) return false;
+    const clean = [...new Set(schemes.map((s) => String(s).trim()).filter(Boolean))].slice(0, 50);
+    await this.userRepo.setVisibleSchemes(user.fpsId, clean);
+    return true;
   }
 
   /**

@@ -361,3 +361,9 @@ create table if not exists sync_runs (
 );
 create index if not exists sync_runs_latest_idx on sync_runs (fps_id, started_at desc);
 alter table sync_runs enable row level security;
+
+-- Every scheme from the beneficiary file (AAY, PHH, NPH, ANNAPURNA, …).
+-- `scheme` above keeps only PHH/AAY; this keeps the file's own name.
+alter table customers add column if not exists scheme_name text;
+-- Schemes a user picked in Profile to show in Customer Master; null = all.
+alter table users add column if not exists visible_schemes text[];

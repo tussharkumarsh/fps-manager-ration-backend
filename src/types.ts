@@ -18,6 +18,8 @@ export interface Customer {
   name: string;
   lastDispatched?: string;
   scheme?: "PHH" | "AAY";
+  /** Scheme exactly as in the beneficiary file (AAY, PHH, NPH, ANNAPURNA, …). */
+  schemeName?: string;
   sNo?: number;
   areaType?: string;
   status?: string;
@@ -148,6 +150,8 @@ export interface AppUser {
   role: "dealer" | "admin";
   createdAt: string;
   active: boolean;
+  /** Schemes shown in Customer Master; empty or missing = all. */
+  visibleSchemes?: string[];
 }
 
 export interface MonthLock {

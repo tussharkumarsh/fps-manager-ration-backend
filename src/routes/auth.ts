@@ -93,6 +93,20 @@ router.get("/profile", asyncRoute(async (req, res) => {
   res.json({ success: true, profile });
 }));
 
+router.put("/profile/schemes", asyncRoute(async (req, res) => {
+  const { fpsId, schemes } = req.body ?? {};
+  if (!fpsId || !Array.isArray(schemes)) {
+    res.status(400).json({ error: "fpsId and a schemes list are required" });
+    return;
+  }
+  const ok = await authService.setVisibleSchemes(String(fpsId), schemes.map(String));
+  if (!ok) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json({ success: true });
+}));
+
 router.post("/change-password", asyncRoute(async (req, res) => {
   const { fpsId, currentPassword, newPassword } = req.body ?? {};
   if (!fpsId || !currentPassword || !newPassword) {

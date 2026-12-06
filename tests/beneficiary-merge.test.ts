@@ -12,6 +12,7 @@ const row = (over: Partial<CustomerRow> = {}): CustomerRow => ({
   name: "OLD NAME",
   last_dispatched: null,
   scheme: "PHH",
+  scheme_name: null,
   s_no: null,
   area_type: "Rural",
   status: null,
@@ -130,4 +131,13 @@ test("countMissing compares times, not timestamp text", () => {
   // Postgres returns timestamptz as "+00:00", the upload stamp is "...Z".
   const rows = [row({ src_no: "1", source_fps_id: "151209500199", portal_synced_at: "2026-11-28T10:00:00+00:00" })];
   assert.equal(countMissing(rows, "151209500199", AT, "151209500212"), 0);
+});
+
+test("mergeBeneficiary keeps the file's own scheme name, and a blank one never erases it", () => {
+  const fresh = mergeBeneficiary("151209500212", undefined, card({ scheme: undefined, schemeName: "NPH" }), AT);
+  assert.equal(fresh.scheme_name, "NPH");
+  assert.equal(fresh.scheme, null);
+
+  const kept = mergeBeneficiary("151209500212", row({ scheme_name: "ANNAPURNA" }), card({ schemeName: undefined }), AT);
+  assert.equal(kept.scheme_name, "ANNAPURNA");
 });

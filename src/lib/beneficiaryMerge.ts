@@ -7,6 +7,7 @@ export interface CustomerRow {
   name: string;
   last_dispatched: string | null;
   scheme: string | null;
+  scheme_name: string | null;
   s_no: number | null;
   area_type: string | null;
   status: string | null;
@@ -33,7 +34,7 @@ export interface CustomerRow {
  * read per card. Typed against CustomerRow so a new column can't be missed.
  */
 const LIST_COLUMN_NAMES: Exclude<keyof CustomerRow, "members_json">[] = [
-  "fps_id", "src_no", "name", "last_dispatched", "scheme", "s_no", "area_type", "status",
+  "fps_id", "src_no", "name", "last_dispatched", "scheme", "scheme_name", "s_no", "area_type", "status",
   "member_count", "mobile", "family_head", "disabled", "disabled_reason", "disabled_at",
   "source_fps_id", "source_fps_name", "portal_synced_at", "approval_date", "approved_by",
   "status_code", "portal_mobile",
@@ -78,6 +79,7 @@ export function mergeBeneficiary(
         name: "",
         last_dispatched: null,
         scheme: null,
+        scheme_name: null,
         s_no: null,
         area_type: null,
         status: null,
@@ -97,6 +99,7 @@ export function mergeBeneficiary(
   const fromFile: Partial<WritableCustomerRow> = {
     name: incoming.name,
     scheme: incoming.scheme ?? null,
+    scheme_name: incoming.schemeName ?? null,
     s_no: incoming.sNo ?? null,
     area_type: incoming.areaType ?? null,
     status: incoming.status ?? null,

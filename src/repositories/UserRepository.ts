@@ -10,6 +10,7 @@ interface UserRow {
   role: string;
   created_at: string;
   active: boolean;
+  visible_schemes?: string[] | null;
 }
 
 function rowToUser(row: UserRow): AppUser {
@@ -22,6 +23,7 @@ function rowToUser(row: UserRow): AppUser {
     role: (row.role as AppUser["role"]) || "dealer",
     createdAt: row.created_at,
     active: row.active,
+    visibleSchemes: row.visible_schemes ?? undefined,
   };
 }
 
@@ -65,5 +67,14 @@ export class UserRepository {
       { onConflict: "fps_id" }
     );
     if (error) throw new Error(`UserRepository.upsert: ${error.message}`);
+  }
+
+  /** Saves the schemes this user wants in Customer Master; an empty list shows every scheme. */
+  async setVisibleSchemes(fpsId: string, schemes: string[]): Promise<void> {
+    const { error } = await supabase
+      .from("users")
+      .update({ visible_schemes: schemes.length > 0 ? schemes : null })
+      .eq("fps_id", fpsId.trim());
+    if (error) throw new Error(`UserRepository.setVisibleSchemes: ${error.message}`);
   }
 }
