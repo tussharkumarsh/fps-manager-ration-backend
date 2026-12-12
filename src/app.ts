@@ -9,6 +9,7 @@ import inventoryRoutes from "./routes/inventory";
 import scmInventoryRoutes from "./routes/scmInventory";
 import resetAllRoutes from "./routes/resetAll";
 import goshwaraRoutes from "./routes/goshwara";
+import machineDistributionRoutes from "./routes/machineDistribution";
 import otherShopRoutes from "./routes/otherShops";
 import cronRoutes from "./routes/cron";
 import { errorHandler } from "./middleware/errors";
@@ -52,6 +53,7 @@ app.use("/inventory", inventoryRoutes);
 app.use("/inventory/scm", scmInventoryRoutes);
 app.use("/reset-all", resetAllRoutes);
 app.use("/goshwara", goshwaraRoutes);
+app.use("/machine-distribution", machineDistributionRoutes);
 app.use("/other-shops", otherShopRoutes);
 
 // Must stay last: errors thrown inside asyncRoute handlers land here.

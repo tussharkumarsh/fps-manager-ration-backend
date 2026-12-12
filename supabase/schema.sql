@@ -367,3 +367,17 @@ alter table sync_runs enable row level security;
 alter table customers add column if not exists scheme_name text;
 -- Schemes a user picked in Profile to show in Customer Master; null = all.
 alter table users add column if not exists visible_schemes text[];
+
+-- Added 2026-12-12: hand-entered machine distribution summary per FPS per
+-- month (Reports → Machine Distribution). `entries` maps an item key (e.g.
+-- "wheat") to { opening, allotted, distributed }; opening is kept only for an
+-- item's first recorded month, later openings are the previous closing.
+create table if not exists machine_distribution (
+  fps_id text not null,
+  year text not null,
+  month text not null,
+  entries jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (fps_id, year, month)
+);
+alter table machine_distribution enable row level security;

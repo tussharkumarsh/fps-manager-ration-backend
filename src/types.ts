@@ -174,6 +174,28 @@ export interface ManualGoshwara {
   updatedAt: string;
 }
 
+/**
+ * Hand-entered machine distribution for one item in one month. `opening` is
+ * only kept for an item's first recorded month: after that the opening is
+ * the previous month's closing, worked out when read.
+ */
+export interface MachineDistributionItem {
+  opening: number | null;
+  allotted: number;
+  distributed: number;
+}
+
+/** Item key (e.g. "wheat") -> that month's figures. */
+export type MachineDistributionEntries = Record<string, MachineDistributionItem>;
+
+export interface MachineDistribution {
+  fpsId: string;
+  year: string;
+  month: string;
+  entries: MachineDistributionEntries;
+  updatedAt: string;
+}
+
 export interface StoredTransaction extends Transaction {
   fpsId: string;
   year: string;
