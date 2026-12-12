@@ -182,6 +182,10 @@ export interface ManualGoshwara {
 export interface MachineDistributionItem {
   opening: number | null;
   allotted: number;
+  /** Permit issued with the allotment, as written on it; "" when not entered. */
+  permitNo: string;
+  /** Permit issue date, "YYYY-MM-DD"; "" when not entered. */
+  permitDate: string;
   distributed: number;
 }
 

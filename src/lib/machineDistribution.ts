@@ -5,6 +5,14 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** A real calendar date as "YYYY-MM-DD"; anything else -> "". */
+function isoDate(v: unknown): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "";
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : "";
+}
+
 /**
  * Coerces client-sent machine distribution entries into
  * { item: { opening, allotted, distributed } } with finite numbers. A blank
@@ -21,6 +29,8 @@ export function sanitizeMachineEntries(raw: unknown): MachineDistributionEntries
     entries[item] = {
       opening: opening !== null && Number.isFinite(opening) ? opening : null,
       allotted: num(v.allotted),
+      permitNo: typeof v.permitNo === "string" || typeof v.permitNo === "number" ? String(v.permitNo).trim().slice(0, 50) : "",
+      permitDate: isoDate(v.permitDate),
       distributed: num(v.distributed),
     };
   }
