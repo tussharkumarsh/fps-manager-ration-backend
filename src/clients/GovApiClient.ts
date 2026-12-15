@@ -3,6 +3,7 @@ import { parseSchemeAllotment, type ShopSchemeAllotment } from "../lib/schemeAll
 import { parseEposJson } from "../lib/eposJsonParser";
 import { parseAfsoOwners, type FpsDirectoryEntry } from "../lib/fpsDirectory";
 import { parseDailyTotals, type DayTotals } from "../lib/dailyVerify";
+import { parseDayActivity, type ShopActivityDay } from "../lib/shopActivity";
 import type { Transaction, GovStockRegisterEntry } from "../types";
 
 /** Per-attempt limit for a portal request: 4 attempts + backoff stay inside the 60s serverless limit. */
@@ -124,6 +125,22 @@ export class GovApiClient {
       fps_id: fpsId,
     });
     return parseDailyTotals(json);
+  }
+
+  /**
+   * Any shop's distribution days for an allocation month, from the same
+   * public day-wise report (the FPS number alone is enough; the district is
+   * implied by it). Each day carries the cards served and the time of the
+   * day's last transaction.
+   */
+  async fetchDayActivity(fpsId: string, month: string, year: string): Promise<ShopActivityDay[]> {
+    const json = await this.postEposJson(DAILY_TOTALS_URL, {
+      dist_code: "",
+      month: String(parseInt(month, 10)),
+      year: String(year),
+      fps_id: fpsId,
+    });
+    return parseDayActivity(json);
   }
 
   /** The portal's own stock register for a month (opening, received, issued, closing per commodity). */

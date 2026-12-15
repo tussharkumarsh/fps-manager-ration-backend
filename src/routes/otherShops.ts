@@ -7,12 +7,15 @@ import { GovApiClient } from "../clients/GovApiClient";
 import { isValidOfficeCode } from "../lib/fpsDirectory";
 import { ShopProfileRepository } from "../repositories/ShopProfileRepository";
 import { sanitizeProfile, type ShopProfile } from "../lib/shopProfile";
+import { ShopActivityRepository } from "../repositories/ShopActivityRepository";
+import { activityMonth, activityYear } from "../lib/shopActivity";
 
 const router = Router();
 const profileRepo = new ShopProfileRepository();
 const repo = new OtherShopRepository();
 const directoryRepo = new FpsDirectoryRepository();
 const govApi = new GovApiClient();
+const activityRepo = new ShopActivityRepository();
 
 /** The distinct valid FPS numbers of an `ids=a,b,c` query; null when more than 500 were sent. */
 function parseShopIds(raw: unknown): string[] | null {
@@ -44,6 +47,34 @@ router.post("/directory/sync", async (req, res) => {
     const entries = await govApi.fetchAfsoOwners(officeCode.trim());
     await directoryRepo.upsertMany(entries);
     res.json({ success: true, officeCode: officeCode.trim(), count: entries.length });
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : "Unknown error" });
+  }
+});
+
+/** Stored day-wise activity, every saved month, for the given FPS numbers (?ids=a,b,c). */
+router.get("/activity", asyncRoute(async (req, res) => {
+  const ids = parseShopIds(req.query.ids);
+  if (!ids) {
+    res.status(400).json({ error: "Too many ids" });
+    return;
+  }
+  res.json({ success: true, records: await activityRepo.listByIds(ids) });
+}));
+
+/** Fetches one shop's day-wise activity for one allocation month from the portal and stores it. */
+router.post("/activity/sync", async (req, res) => {
+  const { shopFpsId } = req.body ?? {};
+  const year = activityYear(req.body?.year);
+  const month = activityMonth(req.body?.month);
+  if (!isValidShopFpsId(shopFpsId) || !year || !month) {
+    res.status(400).json({ error: "A numeric shopFpsId, year and month are required" });
+    return;
+  }
+  try {
+    const days = await govApi.fetchDayActivity(shopFpsId.trim(), month, year);
+    const record = await activityRepo.upsert(shopFpsId.trim(), year, month, days);
+    res.json({ success: true, record });
   } catch (error) {
     res.status(502).json({ error: error instanceof Error ? error.message : "Unknown error" });
   }

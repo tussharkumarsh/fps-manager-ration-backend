@@ -381,3 +381,17 @@ create table if not exists machine_distribution (
   primary key (fps_id, year, month)
 );
 alter table machine_distribution enable row level security;
+
+-- Added 2026-12-15: shops' day-wise activity (Reports -> Shop Activity), from
+-- the portal's public dateWiseTransDetails report, one row per shop per
+-- allocation month. Public data shared by every dealer, like fps_directory.
+-- `days` is [{ date: "YYYY-MM-DD", lastTime: "HH:mm:ss", cards }], oldest first.
+create table if not exists shop_month_activity (
+  shop_fps_id text not null,
+  year text not null,
+  month text not null,
+  days jsonb not null default '[]'::jsonb,
+  fetched_at timestamptz not null default now(),
+  primary key (shop_fps_id, year, month)
+);
+alter table shop_month_activity enable row level security;
