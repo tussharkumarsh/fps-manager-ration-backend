@@ -166,6 +166,20 @@ export interface MonthLock {
 /** Particular key (e.g. "wheat") -> hand-entered PHH/AAY figures. */
 export type ManualGoshwaraEntries = Record<string, { phh: number; aay: number }>;
 
+/**
+ * Daily goshwara: the month's start stock per item key, as the dealer
+ * corrected it (it starts from the government stock register).
+ */
+export type GoshwaraStartEntries = Record<string, { opening: number; received: number }>;
+
+export interface GoshwaraStartStock {
+  fpsId: string;
+  year: string;
+  month: string;
+  entries: GoshwaraStartEntries;
+  updatedAt: string;
+}
+
 export interface ManualGoshwara {
   fpsId: string;
   year: string;

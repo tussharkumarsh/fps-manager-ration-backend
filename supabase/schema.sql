@@ -395,3 +395,17 @@ create table if not exists shop_month_activity (
   primary key (shop_fps_id, year, month)
 );
 alter table shop_month_activity enable row level security;
+
+-- Added 2026-12-18: the daily goshwara's start-of-month stock as the dealer
+-- corrected and saved it (Reports -> Goshwara). Without a row the goshwara
+-- uses the government stock register. `entries` maps an item key ("wheat",
+-- "wheat-pmgkay") to { opening, received }.
+create table if not exists goshwara_start_stock (
+  fps_id text not null,
+  year text not null,
+  month text not null,
+  entries jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (fps_id, year, month)
+);
+alter table goshwara_start_stock enable row level security;
