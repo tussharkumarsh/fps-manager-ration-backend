@@ -1,4 +1,4 @@
-import { normalizeCommodity, TX_FIELD_TO_COMMODITY, type TxField } from "./commodity";
+import { normalizeCommodity, TX_FIELD_TO_COMMODITY, TX_FIELDS } from "./commodity";
 import type { Transaction } from "../types";
 
 /**
@@ -26,7 +26,6 @@ export interface DayComparison {
 }
 
 const TOLERANCE = 0.01;
-const TX_FIELDS: TxField[] = ["wheat", "rice", "sugar", "jowar", "saree"];
 
 function toNumber(value: unknown): number {
   const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));

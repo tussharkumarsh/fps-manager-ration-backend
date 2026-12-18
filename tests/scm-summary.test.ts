@@ -121,3 +121,15 @@ test('transactionsInDateMonth groups by the transaction date, not the allocation
     assert.equal(transactionsInDateMonth(txns, '2026', '6').length, 2);
     assert.equal(transactionsInDateMonth(txns, '2025', '6').length, 0);
 });
+
+test('counts our own sales of a commodity that has no column (extraItems)', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [scm('PHH', 'Bajra', 100, 100)],
+        localTxns: [{ ...local('PHH', {}), extraItems: { Bajra: 30 } }],
+        previous: [],
+    });
+    const bajra = findRow(rows, 'PHH', 'Bajra')!;
+    assert.equal(bajra.distributedQty, 30);
+    assert.equal(bajra.closingStock, 70);
+});

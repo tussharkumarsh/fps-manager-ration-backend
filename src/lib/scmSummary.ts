@@ -1,14 +1,14 @@
-import { normalizeCommodity, txFieldForCommodity, TX_FIELD_TO_COMMODITY, type TxField } from "./commodity";
+import { normalizeCommodity, txFieldForCommodity, TX_FIELD_TO_COMMODITY, TX_FIELDS } from "./commodity";
 import type { InventoryMonthlySummary, ScmInventoryTransaction, Transaction } from "../types";
-
-const TX_FIELDS: TxField[] = ["wheat", "rice", "sugar", "saree", "jowar"];
 
 /**
  * One month's stock summary per scheme × commodity:
  *   opening     = previous month's closing (0 when there is none)
  *   received    = SCM truck-chit received qty
  *   distributed = our own recorded sales for commodities the ePOS ledger
- *                 tracks; the SCM dispatch figure for anything else — and
+ *                 tracks (the five columns, plus any other commodity sold
+ *                 that month, kept in extraItems); the SCM dispatch figure
+ *                 for anything else — and
  *                 for every commodity in a month whose ePOS data was never
  *                 synced (localDataSynced=false), since counting that
  *                 month as "nothing distributed" would carry its whole
@@ -70,6 +70,12 @@ export function buildMonthSummary(input: {
       localByKey.set(key, (localByKey.get(key) || 0) + qty);
       group(key);
     }
+    for (const [name, qty] of Object.entries(t.extraItems ?? {})) {
+      if (!qty) continue;
+      const key = keyOf(t.scheme, name);
+      localByKey.set(key, (localByKey.get(key) || 0) + qty);
+      group(key);
+    }
   }
 
   return Array.from(groups.keys())
@@ -78,7 +84,7 @@ export function buildMonthSummary(input: {
       const g = groups.get(key)!;
       const [scheme, commodity] = key.split("|");
       const opening = openingByKey.get(key) || 0;
-      const useLocal = input.localDataSynced && txFieldForCommodity(commodity) !== null;
+      const useLocal = input.localDataSynced && (txFieldForCommodity(commodity) !== null || localByKey.has(key));
       const distributed = useLocal ? localByKey.get(key) || 0 : g.dispatched;
       return {
         fpsId,

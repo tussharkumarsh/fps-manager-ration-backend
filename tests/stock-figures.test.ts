@@ -24,7 +24,25 @@ test("monthStock takes every figure from the register, not from the allotment", 
   assert.deepEqual(row(out, "wheat"), ["register", -497, 20166, 19823, -154]);
   assert.deepEqual(row(out, "rice"), ["register", 11, 7, 7, 11]);
   assert.deepEqual(row(out, "saree"), ["register", 0, 94, 14, 80]);
-  assert.deepEqual(row(out, "jowar"), ["register", 0, 0, 0, 0]);
+  // A commodity with no column is its own figure, named as the register names it.
+  assert.deepEqual(row(out, "wheat-pmgkay"), ["register", 7, 7, 7, 7]);
+  assert.equal(out.find((f) => f.key === "wheat-pmgkay")!.name, "Wheat-PMGKAY");
+  // Nothing at all for jowar that month: no figure for it.
+  assert.equal(out.find((f) => f.key === "jowar"), undefined);
+  assert.deepEqual(out.map((f) => f.key), ["wheat", "rice", "saree", "wheat-pmgkay"]);
+});
+
+test("monthStock lists whatever commodity was allotted or sold, columns or not", () => {
+  const out = monthStock([], [{ commodity: "Bajra", receivedQty: 50 }], sumSales([{ wheat: 0, extraItems: { Bajra: 12, Maize: 3 } }]));
+  assert.deepEqual(row(out, "bajra"), ["allotment", 0, 50, 12, 38]);
+  assert.deepEqual(row(out, "maize"), ["allotment", 0, 0, 3, -3]);
+  assert.deepEqual(out.map((f) => f.key), ["bajra", "maize"]);
+});
+
+test("monthStock falls back to the allotment for a commodity the register lacks", () => {
+  const out = monthStock([reg("Wheat", 5, 100, 90)], [{ commodity: "Sugar", receivedQty: 40 }], { sugar: 10 });
+  assert.deepEqual(row(out, "wheat"), ["register", 5, 100, 90, 15]);
+  assert.deepEqual(row(out, "sugar"), ["allotment", 0, 40, 10, 30]);
 });
 
 test("monthStock without a register says its figures are the allotment", () => {
@@ -37,7 +55,7 @@ test("stockOverMonths adds what came in and went out, and keeps the latest closi
   const sep = monthStock([reg("Wheat", 22, 2543, 2628)], [], none); // the government reset the opening
   const dec = monthStock([], [{ commodity: "Wheat", receivedQty: 3502 }], { ...none, wheat: 10 });
   assert.deepEqual(row(stockOverMonths([aug, sep, dec]), "wheat"), ["register", -265, 6643, 6833, -63]);
-  assert.deepEqual(row(stockOverMonths([]), "wheat"), ["allotment", 0, 0, 0, 0]);
+  assert.deepEqual(stockOverMonths([]), []);
 });
 
 test("sumStock adds shops and marks a total that mixes register and allotment", () => {

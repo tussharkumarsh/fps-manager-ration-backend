@@ -47,7 +47,7 @@ router.get("/all-dealers", asyncRoute(async (req, res) => {
 }));
 
 /**
- * Stock per commodity (wheat, rice, sugar, jowar, saree) for a ration month,
+ * Stock per commodity (every one the saved data holds) for a ration month,
  * or over all of them with month=ALL; of one dealer (fpsId), or of every
  * dealer together without it.
  */

@@ -44,3 +44,46 @@ export function normalizeCommodity(name: string): string {
 export function txFieldForCommodity(name: string): TxField | null {
   return TX_FIELD[normalizeCommodity(name)] ?? null;
 }
+
+/** The five commodities with their own transaction column, in display order. */
+export const TX_FIELDS: TxField[] = ["wheat", "rice", "sugar", "jowar", "saree"];
+
+/**
+ * The key a commodity's stock and sales are grouped under: its transaction
+ * field for the five that have one ("FRice" -> "rice"), otherwise its
+ * normalized name in lower case ("Wheat-PMGKAY" -> "wheat-pmgkay"). The
+ * frontend's canonicalCommodity gives the same keys, so a commodity the
+ * portal starts sending shows up everywhere without a code change.
+ */
+export function stockKeyOf(name: string): string {
+  const normalized = normalizeCommodity(name);
+  return TX_FIELD[normalized] ?? normalized.toLowerCase();
+}
+
+/** Known commodities first (wheat, rice, sugar, jowar, saree), then any other by name. */
+export function compareStockKeys(a: string, b: string): number {
+  const ia = TX_FIELDS.indexOf(a as TxField);
+  const ib = TX_FIELDS.indexOf(b as TxField);
+  return (ia === -1 ? TX_FIELDS.length : ia) - (ib === -1 ? TX_FIELDS.length : ib) || a.localeCompare(b);
+}
+
+/**
+ * Every quantity a transaction handed out, by stock key: the five columns
+ * plus extraItems (commodities the portal sent that have no column). Zero
+ * quantities are left out.
+ */
+export function salesOf(
+  t: Partial<Record<TxField, number>> & { extraItems?: Record<string, number> | null }
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const field of TX_FIELDS) {
+    const q = t[field] || 0;
+    if (q) out[field] = (out[field] || 0) + q;
+  }
+  for (const [name, q] of Object.entries(t.extraItems ?? {})) {
+    if (!q) continue;
+    const key = stockKeyOf(name);
+    out[key] = (out[key] || 0) + q;
+  }
+  return out;
+}

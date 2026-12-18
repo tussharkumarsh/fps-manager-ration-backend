@@ -1,4 +1,4 @@
-import { normalizeCommodity, txFieldForCommodity, type TxField } from "./commodity";
+import { compareStockKeys, normalizeCommodity, salesOf, stockKeyOf, TX_FIELD_TO_COMMODITY, type TxField } from "./commodity";
 import type { GovStockRegisterEntry, InventoryItem, InventoryLedgerEntry, InventoryMonthlySummary } from "../types";
 
 /**
@@ -6,17 +6,25 @@ import type { GovStockRegisterEntry, InventoryItem, InventoryLedgerEntry, Invent
  *
  * The government's stock register is the truth: what was really received
  * (an allotment is only what was assigned), for the whole allocation even
- * when it ran over several months, with opening and closing. A month whose
- * register isn't saved yet falls back to the SCM allotment, and says so.
+ * when it ran over several months, with opening and closing. A commodity the
+ * month's register doesn't have falls back to the SCM allotment and our own
+ * sales, and says so.
+ *
+ * The commodities are whatever the saved data holds: the register's, the
+ * allotment's and the sales' (extraItems included). Nothing is listed by
+ * hand, and a commodity with nothing at all that month is left out.
  */
-
-export const STOCK_KEYS: TxField[] = ["wheat", "rice", "sugar", "jowar", "saree"];
 
 /** "mixed": a total over dealers of whom only some have the month's register. */
 export type StockSource = "register" | "allotment" | "mixed";
 
 export interface StockFigure {
-  key: TxField;
+  /** Stock key (see stockKeyOf): "wheat", "rice", … or e.g. "wheat-pmgkay". */
+  key: string;
+  /** The commodity's name as the portal gives it, e.g. "Wheat" or "Wheat-PMGKAY". */
+  name: string;
+  /** Unit as the register gives it ("" when unknown). */
+  unit: string;
   source: StockSource;
   allotted: number;
   opening: number;
@@ -27,11 +35,23 @@ export interface StockFigure {
   closing: number;
 }
 
-type Sales = Record<TxField, number>;
+/** Sold quantity per stock key. */
+export type Sales = Record<string, number>;
 
-export function sumSales(txns: Partial<Sales>[]): Sales {
-  const out: Sales = { wheat: 0, rice: 0, sugar: 0, jowar: 0, saree: 0 };
-  for (const t of txns) for (const k of STOCK_KEYS) out[k] += t[k] || 0;
+const DEFAULT_UNIT: Record<string, string> = { wheat: "Kg", rice: "Kg", sugar: "Kg", jowar: "Kg", saree: "Pkts" };
+
+const isEmpty = (f: StockFigure) => !f.allotted && !f.opening && !f.received && !f.distributed && !f.closing;
+const sortFigures = (list: StockFigure[]) => list.sort((a, b) => compareStockKeys(a.key, b.key));
+
+function nameOf(key: string, raw?: string): string {
+  return TX_FIELD_TO_COMMODITY[key as TxField] ?? (raw ? normalizeCommodity(raw) : key);
+}
+
+export function sumSales(txns: Parameters<typeof salesOf>[0][]): Sales {
+  const out: Sales = {};
+  for (const t of txns) {
+    for (const [key, q] of Object.entries(salesOf(t))) out[key] = (out[key] || 0) + q;
+  }
   return out;
 }
 
@@ -40,24 +60,39 @@ export function monthStock(
   scm: Pick<InventoryMonthlySummary, "commodity" | "receivedQty">[],
   sales: Sales
 ): StockFigure[] {
-  if (register.length > 0) {
-    return STOCK_KEYS.map((key) => {
-      const f: StockFigure = { key, source: "register", allotted: 0, opening: 0, received: 0, distributed: 0, closing: 0 };
-      for (const e of register) {
-        if (txFieldForCommodity(e.commodity) !== key) continue;
-        f.allotted += e.alloted || 0;
-        f.opening += e.opening || 0;
-        f.received += (e.receivedRegular || 0) + (e.receivedExtra || 0) + (e.receivedMoved || 0);
-        f.distributed += e.issued || 0;
-        f.closing += e.closing || 0;
-      }
-      return f;
-    });
-  }
-  return STOCK_KEYS.map((key) => {
-    const allotted = scm.reduce((s, r) => s + (txFieldForCommodity(r.commodity) === key ? r.receivedQty || 0 : 0), 0);
-    return { key, source: "allotment", allotted, opening: 0, received: allotted, distributed: sales[key], closing: allotted - sales[key] };
+  const figures = new Map<string, StockFigure>();
+  const blank = (key: string, source: StockSource, raw?: string, unit?: string): StockFigure => ({
+    key, name: nameOf(key, raw), unit: unit || DEFAULT_UNIT[key] || "", source,
+    allotted: 0, opening: 0, received: 0, distributed: 0, closing: 0,
   });
+
+  for (const e of register) {
+    const key = stockKeyOf(e.commodity);
+    const f = figures.get(key) ?? blank(key, "register", e.commodity, (e.unit || "").trim());
+    f.allotted += e.alloted || 0;
+    f.opening += e.opening || 0;
+    f.received += (e.receivedRegular || 0) + (e.receivedExtra || 0) + (e.receivedMoved || 0);
+    f.distributed += e.issued || 0;
+    f.closing += e.closing || 0;
+    figures.set(key, f);
+  }
+
+  // Anything the register doesn't cover: the allotment, less our own sales.
+  const allotted = new Map<string, { qty: number; raw: string }>();
+  for (const r of scm) {
+    const key = stockKeyOf(r.commodity);
+    if (figures.has(key)) continue;
+    const prev = allotted.get(key);
+    allotted.set(key, { qty: (prev?.qty ?? 0) + (r.receivedQty || 0), raw: prev?.raw ?? r.commodity });
+  }
+  for (const key of new Set([...allotted.keys(), ...Object.keys(sales)])) {
+    if (figures.has(key)) continue;
+    const qty = allotted.get(key)?.qty ?? 0;
+    const sold = sales[key] || 0;
+    figures.set(key, { ...blank(key, "allotment", allotted.get(key)?.raw), allotted: qty, received: qty, distributed: sold, closing: qty - sold });
+  }
+
+  return sortFigures([...figures.values()].filter((f) => !isEmpty(f)));
 }
 
 /**
@@ -67,44 +102,60 @@ export function monthStock(
  * Months known only by their allotment count just their sales.
  */
 export function stockOverMonths(months: StockFigure[][]): StockFigure[] {
-  const withRegister = months.filter((m) => m.some((f) => f.source === "register"));
-  if (withRegister.length === 0) return months.length > 0 ? sumStock(months) : monthStock([], [], sumSales([]));
-  return STOCK_KEYS.map((key) => {
-    const of = (m: StockFigure[]) => m.find((f) => f.key === key)!;
-    const total = (pick: (f: StockFigure) => number, list: StockFigure[][]) => list.reduce((s, m) => s + pick(of(m)), 0);
-    return {
-      key,
+  const keys = new Set(months.flatMap((m) => m.map((f) => f.key)));
+  const out: StockFigure[] = [];
+  for (const key of keys) {
+    const own = months.map((m) => m.find((f) => f.key === key)).filter((f): f is StockFigure => !!f);
+    const registered = own.filter((f) => f.source === "register");
+    const total = (pick: (f: StockFigure) => number, list: StockFigure[]) => list.reduce((s, f) => s + pick(f), 0);
+    const latest = own[own.length - 1];
+    if (registered.length === 0) {
+      out.push({
+        ...latest, source: "allotment",
+        allotted: total((f) => f.allotted, own), opening: total((f) => f.opening, own),
+        received: total((f) => f.received, own), distributed: total((f) => f.distributed, own),
+        closing: total((f) => f.closing, own),
+      });
+      continue;
+    }
+    out.push({
+      ...registered[registered.length - 1],
       source: "register",
-      allotted: total((f) => f.allotted, withRegister),
-      opening: of(withRegister[0]).opening,
-      received: total((f) => f.received, withRegister),
-      distributed: total((f) => f.distributed, months),
-      closing: of(withRegister[withRegister.length - 1]).closing,
-    };
-  });
+      allotted: total((f) => f.allotted, registered),
+      opening: registered[0].opening,
+      received: total((f) => f.received, registered),
+      distributed: total((f) => f.distributed, own),
+      closing: registered[registered.length - 1].closing,
+    });
+  }
+  return sortFigures(out.filter((f) => !isEmpty(f)));
 }
 
 /** The same figures added up across shops. */
 export function sumStock(lists: StockFigure[][]): StockFigure[] {
-  return STOCK_KEYS.map((key) => {
-    const all = lists.map((l) => l.find((f) => f.key === key)!);
+  const keys = new Set(lists.flatMap((l) => l.map((f) => f.key)));
+  const out: StockFigure[] = [];
+  for (const key of keys) {
+    const all = lists.map((l) => l.find((f) => f.key === key)).filter((f): f is StockFigure => !!f);
     const sources = new Set(all.map((f) => f.source));
     const total = (pick: (f: StockFigure) => number) => all.reduce((s, f) => s + pick(f), 0);
-    return {
-      key,
+    out.push({
+      ...all[0],
+      // A shop without the commodity at all doesn't make the total mixed.
       source: sources.size === 1 ? all[0].source : "mixed",
       allotted: total((f) => f.allotted),
       opening: total((f) => f.opening),
       received: total((f) => f.received),
       distributed: total((f) => f.distributed),
       closing: total((f) => f.closing),
-    };
-  });
+    });
+  }
+  return sortFigures(out.filter((f) => !isEmpty(f)));
 }
 
-/** The commodity an inventory item stands for, e.g. "Saree Kit" -> saree; null for a dealer's own item. */
-export function stockKeyOfItem(item: Pick<InventoryItem, "name" | "txField">): TxField | null {
-  return item.txField || txFieldForCommodity(normalizeCommodity(item.name));
+/** The commodity an inventory item stands for, e.g. "Saree Kit" -> saree, "Bajra" -> bajra. */
+export function stockKeyOfItem(item: Pick<InventoryItem, "name" | "txField">): string {
+  return item.txField || stockKeyOf(item.name);
 }
 
 /**
