@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { normalizeCommodity, txFieldForCommodity } from '../src/lib/commodity';
-import { currentIstYearMonth, monthsFrom } from '../src/lib/ids';
+import { currentIstYearMonth, monthsFrom, registerMonth } from '../src/lib/ids';
 
 test('normalizeCommodity canonicalizes rice and saree variants', () => {
     assert.equal(normalizeCommodity('FRice'), 'Rice');
@@ -34,4 +34,11 @@ test('monthsFrom runs through the current IST month, across year ends', () => {
     assert.deepEqual(monthsFrom('2027', '2', now), [{ year: '2027', month: '2' }]);
     assert.deepEqual(monthsFrom('2027', '3', now), []);
     assert.deepEqual(monthsFrom('2028', '1', now), []);
+});
+
+test('registerMonth stores and finds the register month without a leading zero', () => {
+    assert.equal(registerMonth('08'), '8');
+    assert.equal(registerMonth('8'), '8');
+    assert.equal(registerMonth(' 12 '), '12');
+    assert.equal(registerMonth('01'), '1');
 });

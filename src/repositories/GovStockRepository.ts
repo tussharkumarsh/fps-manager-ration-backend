@@ -1,5 +1,6 @@
 import { supabase, fetchAllRows } from "../lib/supabase";
 import type { GovStockRegisterEntry } from "../types";
+import { registerMonth } from "../lib/ids";
 
 interface GovStockRow {
   fps_id: string;
@@ -63,7 +64,7 @@ export class GovStockRepository {
       .select("*")
       .eq("fps_id", fpsId.trim())
       .eq("year", String(year).trim())
-      .eq("month", String(month).trim());
+      .eq("month", registerMonth(month));
     if (error) throw new Error(`GovStockRepository.getForMonth: ${error.message}`);
     return (data as GovStockRow[]).map(rowToEntry);
   }
@@ -92,7 +93,7 @@ export class GovStockRepository {
     const trimmed = fpsId.trim();
     const fetchedAt = new Date().toISOString();
     const rows = entries.map((e) =>
-      entryToRow({ ...e, fpsId: trimmed, year: String(year).trim(), month: String(month).trim(), fetchedAt })
+      entryToRow({ ...e, fpsId: trimmed, year: String(year).trim(), month: registerMonth(month), fetchedAt })
     );
 
     const { error: deleteError } = await supabase
@@ -100,7 +101,7 @@ export class GovStockRepository {
       .delete()
       .eq("fps_id", trimmed)
       .eq("year", String(year).trim())
-      .eq("month", String(month).trim());
+      .eq("month", registerMonth(month));
     if (deleteError) throw new Error(`GovStockRepository.replaceForMonth (delete): ${deleteError.message}`);
 
     if (rows.length === 0) return [];

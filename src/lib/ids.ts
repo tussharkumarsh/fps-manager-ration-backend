@@ -59,3 +59,13 @@ export async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | 
     if (timer) clearTimeout(timer);
   }
 }
+
+/**
+ * The month as the government stock register is stored: "8", never "08".
+ * Pages ask for it either way (Inventory "8", Goshwara "08"), so every read
+ * and write of the register goes through this.
+ */
+export function registerMonth(month: string): string {
+  const m = String(month).trim();
+  return /^\d{1,2}$/.test(m) ? String(parseInt(m, 10)) : m;
+}
