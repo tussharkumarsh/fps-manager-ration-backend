@@ -133,3 +133,50 @@ test('counts our own sales of a commodity that has no column (extraItems)', () =
     assert.equal(bajra.distributedQty, 30);
     assert.equal(bajra.closingStock, 70);
 });
+
+test('with no previous month, the opening comes from the register, on a row without a scheme', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [scm('PHH', 'Wheat', 6559)],
+        localTxns: [local('PHH', { wheat: 6539 })],
+        previous: [],
+        registerOpening: [
+            { commodity: 'Wheat', opening: -139.38 },
+            { commodity: 'Rice-PMGKAY', opening: 1108 },
+            { commodity: 'Bajra', opening: 0 },
+        ],
+    });
+    assert.equal(findRow(rows, 'PHH', 'Wheat')?.closingStock, 20);
+    assert.deepEqual(
+        rows.filter((r) => r.scheme === '').map((r) => [r.commodity, r.openingStock, r.closingStock]),
+        [['Rice-PMGKAY', 1108, 1108], ['Wheat', -139.38, -139.38]]
+    );
+    const wheatTotal = rows.filter((r) => r.commodity === 'Wheat').reduce((s, r) => s + r.closingStock, 0);
+    assert.equal(Math.round(wheatTotal * 100) / 100, -119.38);
+});
+
+test('the register opening is ignored when the previous month exists', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [],
+        localTxns: [],
+        previous: [prev('PHH', 'Wheat', 50)],
+        registerOpening: [{ commodity: 'Wheat', opening: 999 }],
+    });
+    assert.deepEqual(rows.map((r) => [r.scheme, r.commodity, r.openingStock]), [['PHH', 'Wheat', 50]]);
+});
+
+test('the register opening is split over schemes in the ratio of the month\'s allotment', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [scm('PHH', 'Wheat', 4599), scm('AAY', 'Wheat', 2288)],
+        localTxns: [],
+        previous: [],
+        registerOpening: [{ commodity: 'Wheat', opening: -139.38, allotedByScheme: { PHH: 4599, AAY: 2288 } }],
+    });
+    const phh = findRow(rows, 'PHH', 'Wheat')!.openingStock;
+    const aay = findRow(rows, 'AAY', 'Wheat')!.openingStock;
+    assert.equal(phh, -93.08);
+    assert.equal(Math.round((phh + aay) * 100) / 100, -139.38);
+    assert.equal(findRow(rows, '', 'Wheat'), undefined);
+});

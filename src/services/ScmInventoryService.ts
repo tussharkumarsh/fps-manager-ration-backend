@@ -4,6 +4,7 @@ import { ScmInventoryRepository } from "../repositories/ScmInventoryRepository";
 import { TransactionRepository } from "../repositories/TransactionRepository";
 import { MonthLockRepository } from "../repositories/MonthLockRepository";
 import { FpsDirectoryRepository } from "../repositories/FpsDirectoryRepository";
+import { GovStockRepository } from "../repositories/GovStockRepository";
 import { buildMonthSummary, transactionsInDateMonth } from "../lib/scmSummary";
 import { countAllotmentChanges } from "../lib/scmReceived";
 import { currentIstYearMonth, monthsFrom, previousMonth } from "../lib/ids";
@@ -14,6 +15,7 @@ export class ScmInventoryService {
     private readonly txnRepo = new TransactionRepository();
     private readonly lockRepo = new MonthLockRepository();
     private readonly directoryRepo = new FpsDirectoryRepository();
+    private readonly govStockRepo = new GovStockRepository();
 
     /**
      * Pulls this shop's allotment for every known commodity × allotment type
@@ -121,7 +123,10 @@ export class ScmInventoryService {
             // A month counts as ePOS-synced once it has a lock row or any sale
             // dated in it; otherwise its distribution is unknown, not zero.
             const localDataSynced = localTxns.length > 0 || (await this.lockRepo.get(fpsId, year, month)) !== null;
-            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous });
+            // No month before this one (the first month the app has): start
+            // from the government register's opening rather than from zero.
+            const registerOpening = previous.length === 0 ? await this.govStockRepo.getForMonth(fpsId, year, month) : [];
+            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous, registerOpening });
             await this.repo.replaceSummaryRows(fpsId, year, month, summary);
             previous = summary;
         }

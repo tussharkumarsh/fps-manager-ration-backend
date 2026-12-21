@@ -3,7 +3,12 @@ import type { InventoryMonthlySummary, ScmInventoryTransaction, Transaction } fr
 
 /**
  * One month's stock summary per scheme × commodity:
- *   opening     = previous month's closing (0 when there is none)
+ *   opening     = previous month's closing. With no previous month at all
+ *                 (the first month the app has), the government register's
+ *                 opening for this month instead. The register does not
+ *                 split it by scheme, so it is split in the ratio of the
+ *                 month's per-scheme allotment; a commodity with no
+ *                 allotment keeps it on a row with scheme ""
  *   received    = SCM truck-chit received qty
  *   distributed = our own recorded sales for commodities the ePOS ledger
  *                 tracks (the five columns, plus any other commodity sold
@@ -17,6 +22,8 @@ import type { InventoryMonthlySummary, ScmInventoryTransaction, Transaction } fr
  * Commodity names are normalized so a portal rename (FRice → Rice) doesn't
  * break the carry-forward chain.
  */
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export function buildMonthSummary(input: {
   fpsId: string;
   year: string;
@@ -26,6 +33,8 @@ export function buildMonthSummary(input: {
   scmTxns: ScmInventoryTransaction[];
   localTxns: Transaction[];
   previous: InventoryMonthlySummary[];
+  /** This month's government register openings; used only when `previous` is empty. */
+  registerOpening?: { commodity: string; opening: number; allotedByScheme?: Record<string, number> }[];
 }): InventoryMonthlySummary[] {
   const { fpsId, year, month } = input;
   const keyOf = (scheme: string, commodity: string) =>
@@ -56,6 +65,26 @@ export function buildMonthSummary(input: {
   for (const p of input.previous) {
     const key = keyOf(p.scheme, p.commodity);
     openingByKey.set(key, (openingByKey.get(key) || 0) + (p.closingStock || 0));
+  }
+  if (input.previous.length === 0) {
+    const add = (key: string, qty: number) => openingByKey.set(key, (openingByKey.get(key) || 0) + qty);
+    for (const r of input.registerOpening ?? []) {
+      if (!r.opening) continue;
+      const split = Object.entries(r.allotedByScheme ?? {}).filter(([, q]) => q > 0);
+      const total = split.reduce((s, [, q]) => s + q, 0);
+      if (total === 0) {
+        add(keyOf("", r.commodity), r.opening);
+        continue;
+      }
+      // Split in the ratio of the month's allotment; the last scheme takes
+      // what rounding leaves, so the parts add up to the register's figure.
+      let left = r.opening;
+      split.forEach(([scheme, q], i) => {
+        const part = i === split.length - 1 ? round2(left) : round2((r.opening * q) / total);
+        left -= part;
+        add(keyOf(scheme, r.commodity), part);
+      });
+    }
   }
   for (const [key, closing] of openingByKey) {
     if (closing !== 0) group(key);
