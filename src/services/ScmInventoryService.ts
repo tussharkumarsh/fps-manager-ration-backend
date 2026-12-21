@@ -7,6 +7,7 @@ import { FpsDirectoryRepository } from "../repositories/FpsDirectoryRepository";
 import { GovStockRepository } from "../repositories/GovStockRepository";
 import { buildMonthSummary, transactionsInDateMonth } from "../lib/scmSummary";
 import { countAllotmentChanges } from "../lib/scmReceived";
+import { noAllocationMonths } from "../lib/allocationCoverage";
 import { currentIstYearMonth, monthsFrom, previousMonth } from "../lib/ids";
 import type { ScmInventoryTransaction } from "../types";
 
@@ -103,8 +104,8 @@ export class ScmInventoryService {
      * Rebuilds the stored summary for (year, fromMonth) through the current
      * IST month — crossing into later years, so a December change reaches
      * the next January — in order, so each month opens with the previous
-     * month's closing. Uses data already stored from SCM and ePOS syncs — no
-     * portal fetch.
+     * month's closing, or with the register's opening where it has one. Uses
+     * data already stored from SCM, register and ePOS syncs — no portal fetch.
      */
     async recomputeFrom(fpsId: string, year: string, fromMonth: string): Promise<void> {
         const months = monthsFrom(year, fromMonth, currentIstYearMonth());
@@ -116,6 +117,7 @@ export class ScmInventoryService {
         // transactionsInDateMonth), so one allocation month's sync can feed
         // several calendar months — load the dealer's sales once.
         const allLocalTxns = await this.txnRepo.getAll(fpsId);
+        const allocationRecords = allLocalTxns.flatMap((t) => (t.year && t.month ? [{ year: t.year, month: t.month, date: t.date }] : []));
 
         for (const { year, month } of months) {
             const scmTxns = preferActualReceipts(await this.repo.getMonthTransactions(fpsId, year, month));
@@ -123,12 +125,15 @@ export class ScmInventoryService {
             // A month counts as ePOS-synced once it has a lock row or any sale
             // dated in it; otherwise its distribution is unknown, not zero.
             const localDataSynced = localTxns.length > 0 || (await this.lockRepo.get(fpsId, year, month)) !== null;
-            // No month before this one (the first month the app has), or no
-            // SCM data for it (the portal no longer serves January–June
-            // 2026): the government register supplies the opening or the
-            // received stock rather than zero.
-            const register = previous.length === 0 || scmTxns.length === 0 ? await this.govStockRepo.getForMonth(fpsId, year, month) : [];
-            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous, register });
+            // The government register gives the opening and received stock
+            // wherever the month has one (see buildMonthSummary).
+            const register = await this.govStockRepo.getForMonth(fpsId, year, month);
+            // A month an earlier allocation was distributed through (May and
+            // June 2026 under April's): its receipts are in that month's register.
+            const coveredBy = noAllocationMonths(allocationRecords, year, currentIstYearMonth()).get(String(Number(month)));
+            const receivedInEarlierRegister =
+                register.length === 0 && !!coveredBy && (await this.govStockRepo.getForMonth(fpsId, coveredBy.year, coveredBy.month)).length > 0;
+            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous, register, receivedInEarlierRegister });
             await this.repo.replaceSummaryRows(fpsId, year, month, summary);
             previous = summary;
         }

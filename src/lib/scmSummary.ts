@@ -28,13 +28,18 @@ function splitBySchemes(qty: number, allotedByScheme: Record<string, number> | u
 }
 
 /**
- * One month's stock summary per scheme × commodity:
- *   opening     = previous month's closing. With no previous month at all
- *                 (the first month the app has), the government register's
- *                 opening for this month instead
- *   received    = SCM truck-chit received qty. A month with no SCM data at
- *                 all (the portal no longer serves January–June 2026) takes
- *                 the register's received (regular + extra + moved) instead.
+ * One month's stock summary per scheme × commodity. The government stock
+ * register is the truth where the month has one: it holds what really came
+ * in (an SCM allotment is only what was assigned, and runs above it) and
+ * its openings follow the government's resets (e.g. September 2026).
+ *   opening     = the register's opening for a commodity the month's
+ *                 register has; otherwise the previous month's closing
+ *   received    = the register's received (regular + extra + moved) for a
+ *                 commodity the month's register has; otherwise the SCM
+ *                 received qty — except in a month an earlier allocation
+ *                 was distributed through (`receivedInEarlierRegister`, e.g.
+ *                 May and June 2026 under April's three-month allocation),
+ *                 whose receipts are already in that month's register
  *                 Register figures are split over schemes in the ratio of
  *                 the month's allotment (see splitBySchemes)
  *   distributed = our own recorded sales for commodities the ePOS ledger
@@ -58,12 +63,16 @@ export function buildMonthSummary(input: {
   scmTxns: ScmInventoryTransaction[];
   localTxns: Transaction[];
   previous: InventoryMonthlySummary[];
-  /** This month's government register; read only when `previous` or `scmTxns` is empty. */
+  /** This month's government stock register (empty when the month has none). */
   register?: RegisterFigures[];
+  /** The month is covered by an earlier allocation whose register holds its receipts. */
+  receivedInEarlierRegister?: boolean;
 }): InventoryMonthlySummary[] {
   const { fpsId, year, month } = input;
   const keyOf = (scheme: string, commodity: string) =>
     `${scheme.trim().toUpperCase()}|${normalizeCommodity(commodity)}`;
+  const register = input.register ?? [];
+  const inRegister = new Set(register.map((r) => normalizeCommodity(r.commodity)));
 
   const groups = new Map<
     string,
@@ -80,29 +89,26 @@ export function buildMonthSummary(input: {
 
   for (const t of input.scmTxns) {
     const g = group(keyOf(t.scheme, t.commodity));
-    g.received += t.receivedQty || 0;
+    if (!inRegister.has(normalizeCommodity(t.commodity)) && !input.receivedInEarlierRegister) {
+      g.received += t.receivedQty || 0;
+    }
     g.dispatched += t.dispatchedQty || 0;
     if (t.truckChitNo) g.truckChits.add(t.truckChitNo);
     if (t.roNo) g.ros.add(t.roNo);
   }
-  if (input.scmTxns.length === 0) {
-    for (const r of input.register ?? []) {
-      const received = (r.receivedRegular || 0) + (r.receivedExtra || 0) + (r.receivedMoved || 0);
-      if (!received) continue;
-      for (const [scheme, part] of splitBySchemes(received, r.allotedByScheme)) {
-        group(keyOf(scheme, r.commodity)).received += part;
-      }
-    }
-  }
 
   const openingByKey = new Map<string, number>();
   for (const p of input.previous) {
+    if (inRegister.has(normalizeCommodity(p.commodity))) continue;
     const key = keyOf(p.scheme, p.commodity);
     openingByKey.set(key, (openingByKey.get(key) || 0) + (p.closingStock || 0));
   }
-  if (input.previous.length === 0) {
-    for (const r of input.register ?? []) {
-      if (!r.opening) continue;
+  for (const r of register) {
+    const received = (r.receivedRegular || 0) + (r.receivedExtra || 0) + (r.receivedMoved || 0);
+    if (received) {
+      for (const [scheme, part] of splitBySchemes(received, r.allotedByScheme)) group(keyOf(scheme, r.commodity)).received += part;
+    }
+    if (r.opening) {
       for (const [scheme, part] of splitBySchemes(r.opening, r.allotedByScheme)) {
         const key = keyOf(scheme, r.commodity);
         openingByKey.set(key, (openingByKey.get(key) || 0) + part);

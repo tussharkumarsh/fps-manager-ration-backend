@@ -134,78 +134,65 @@ test('counts our own sales of a commodity that has no column (extraItems)', () =
     assert.equal(bajra.closingStock, 70);
 });
 
-test('with no previous month, the opening comes from the register, on a row without a scheme', () => {
+const reg = (commodity: string, figures: { opening?: number; receivedRegular?: number; receivedExtra?: number; allotedByScheme?: Record<string, number> } = {}) =>
+    ({ commodity, opening: 0, receivedRegular: 0, receivedExtra: 0, receivedMoved: 0, ...figures });
+
+test('a register opening that has no scheme split stays on a row without a scheme', () => {
     const rows = buildMonthSummary({
         ...base,
-        scmTxns: [scm('PHH', 'Wheat', 6559)],
+        scmTxns: [],
         localTxns: [local('PHH', { wheat: 6539 })],
         previous: [],
-        register: [
-            { commodity: 'Wheat', opening: -139.38 },
-            { commodity: 'Rice-PMGKAY', opening: 1108 },
-            { commodity: 'Bajra', opening: 0 },
-        ],
+        register: [reg('Wheat', { opening: -139.38, receivedRegular: 6559 }), reg('Rice-PMGKAY', { opening: 1108 }), reg('Bajra')],
     });
-    assert.equal(findRow(rows, 'PHH', 'Wheat')?.closingStock, 20);
     assert.deepEqual(
-        rows.filter((r) => r.scheme === '').map((r) => [r.commodity, r.openingStock, r.closingStock]),
-        [['Rice-PMGKAY', 1108, 1108], ['Wheat', -139.38, -139.38]]
+        rows.filter((r) => r.scheme === '').map((r) => [r.commodity, r.openingStock, r.receivedQty, r.closingStock]),
+        [['Rice-PMGKAY', 1108, 0, 1108], ['Wheat', -139.38, 6559, 6419.62]]
     );
     const wheatTotal = rows.filter((r) => r.commodity === 'Wheat').reduce((s, r) => s + r.closingStock, 0);
     assert.equal(Math.round(wheatTotal * 100) / 100, -119.38);
 });
 
-test('the register opening is ignored when the previous month exists', () => {
-    const rows = buildMonthSummary({
-        ...base,
-        scmTxns: [],
-        localTxns: [],
-        previous: [prev('PHH', 'Wheat', 50)],
-        register: [{ commodity: 'Wheat', opening: 999 }],
-    });
-    assert.deepEqual(rows.map((r) => [r.scheme, r.commodity, r.openingStock]), [['PHH', 'Wheat', 50]]);
-});
-
-test('the register opening is split over schemes in the ratio of the month\'s allotment', () => {
-    const rows = buildMonthSummary({
-        ...base,
-        scmTxns: [scm('PHH', 'Wheat', 4599), scm('AAY', 'Wheat', 2288)],
-        localTxns: [],
-        previous: [],
-        register: [{ commodity: 'Wheat', opening: -139.38, allotedByScheme: { PHH: 4599, AAY: 2288 } }],
-    });
-    const phh = findRow(rows, 'PHH', 'Wheat')!.openingStock;
-    const aay = findRow(rows, 'AAY', 'Wheat')!.openingStock;
-    assert.equal(phh, -93.08);
-    assert.equal(Math.round((phh + aay) * 100) / 100, -139.38);
-    assert.equal(findRow(rows, '', 'Wheat'), undefined);
-});
-
-const reg = (commodity: string, figures: { opening?: number; receivedRegular?: number; receivedExtra?: number; allotedByScheme?: Record<string, number> }) =>
-    ({ commodity, opening: 0, receivedRegular: 0, receivedExtra: 0, receivedMoved: 0, ...figures });
-
-test('a month with no SCM data takes the register\'s received, split by allotment', () => {
+test('the register opening and received are split over schemes in the ratio of the month\'s allotment', () => {
     const rows = buildMonthSummary({
         ...base,
         scmTxns: [],
         localTxns: [local('PHH', { wheat: 1400 }), local('AAY', { wheat: 293 })],
-        previous: [prev('PHH', 'Wheat', 500), prev('AAY', 'Wheat', 134.5)],
-        register: [reg('Wheat', { opening: 999, receivedRegular: 1500, receivedExtra: 83, allotedByScheme: { PHH: 1548, AAY: 242 } })],
+        previous: [],
+        register: [reg('Wheat', { opening: -139.38, receivedRegular: 1500, receivedExtra: 83, allotedByScheme: { PHH: 4599, AAY: 2288 } })],
     });
     const phh = findRow(rows, 'PHH', 'Wheat')!;
     const aay = findRow(rows, 'AAY', 'Wheat')!;
-    assert.equal(phh.receivedQty, 1368.99);
+    assert.equal(phh.openingStock, -93.08);
+    assert.equal(Math.round((phh.openingStock + aay.openingStock) * 100) / 100, -139.38);
     assert.equal(Math.round((phh.receivedQty + aay.receivedQty) * 100) / 100, 1583);
-    assert.equal(phh.openingStock, 500); // the previous month still gives the opening
+    assert.equal(findRow(rows, '', 'Wheat'), undefined);
 });
 
-test('the register\'s received is not used when the month has SCM data', () => {
+test('where the month has a register, its opening and received win over the previous closing and the SCM allotment', () => {
     const rows = buildMonthSummary({
         ...base,
-        scmTxns: [scm('PHH', 'Wheat', 1000)],
-        localTxns: [],
-        previous: [prev('PHH', 'Wheat', 0)],
-        register: [reg('Wheat', { receivedRegular: 5000, allotedByScheme: { PHH: 1 } })],
+        scmTxns: [scm('PHH', 'Wheat', 1820), scm('PHH', 'Rice-PMGKAY', 40)],
+        localTxns: [local('PHH', { wheat: 1715 })],
+        previous: [prev('PHH', 'Wheat', -360.38), prev('PHH', 'Rice-PMGKAY', 10)],
+        register: [reg('Wheat', { opening: 22, receivedRegular: 1674, allotedByScheme: { PHH: 1 } })],
     });
-    assert.equal(findRow(rows, 'PHH', 'Wheat')!.receivedQty, 1000);
+    const wheat = findRow(rows, 'PHH', 'Wheat')!;
+    assert.deepEqual([wheat.openingStock, wheat.receivedQty, wheat.distributedQty, wheat.closingStock], [22, 1674, 1715, -19]);
+    // A commodity the register lacks keeps the previous closing and the SCM receipt.
+    const pmgkay = findRow(rows, 'PHH', 'Rice-PMGKAY')!;
+    assert.deepEqual([pmgkay.openingStock, pmgkay.receivedQty], [10, 40]);
+});
+
+test('a month covered by an earlier allocation\'s register adds no SCM receipt', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [scm('PHH', 'Wheat', 6606)],
+        localTxns: [local('PHH', { wheat: 6000 })],
+        previous: [prev('PHH', 'Wheat', 12000)],
+        register: [],
+        receivedInEarlierRegister: true,
+    });
+    const wheat = findRow(rows, 'PHH', 'Wheat')!;
+    assert.deepEqual([wheat.openingStock, wheat.receivedQty, wheat.closingStock], [12000, 0, 6000]);
 });
