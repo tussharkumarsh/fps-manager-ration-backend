@@ -123,10 +123,12 @@ export class ScmInventoryService {
             // A month counts as ePOS-synced once it has a lock row or any sale
             // dated in it; otherwise its distribution is unknown, not zero.
             const localDataSynced = localTxns.length > 0 || (await this.lockRepo.get(fpsId, year, month)) !== null;
-            // No month before this one (the first month the app has): start
-            // from the government register's opening rather than from zero.
-            const registerOpening = previous.length === 0 ? await this.govStockRepo.getForMonth(fpsId, year, month) : [];
-            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous, registerOpening });
+            // No month before this one (the first month the app has), or no
+            // SCM data for it (the portal no longer serves January–June
+            // 2026): the government register supplies the opening or the
+            // received stock rather than zero.
+            const register = previous.length === 0 || scmTxns.length === 0 ? await this.govStockRepo.getForMonth(fpsId, year, month) : [];
+            const summary = buildMonthSummary({ fpsId, year, month, localDataSynced, scmTxns, localTxns, previous, register });
             await this.repo.replaceSummaryRows(fpsId, year, month, summary);
             previous = summary;
         }

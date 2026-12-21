@@ -140,7 +140,7 @@ test('with no previous month, the opening comes from the register, on a row with
         scmTxns: [scm('PHH', 'Wheat', 6559)],
         localTxns: [local('PHH', { wheat: 6539 })],
         previous: [],
-        registerOpening: [
+        register: [
             { commodity: 'Wheat', opening: -139.38 },
             { commodity: 'Rice-PMGKAY', opening: 1108 },
             { commodity: 'Bajra', opening: 0 },
@@ -161,7 +161,7 @@ test('the register opening is ignored when the previous month exists', () => {
         scmTxns: [],
         localTxns: [],
         previous: [prev('PHH', 'Wheat', 50)],
-        registerOpening: [{ commodity: 'Wheat', opening: 999 }],
+        register: [{ commodity: 'Wheat', opening: 999 }],
     });
     assert.deepEqual(rows.map((r) => [r.scheme, r.commodity, r.openingStock]), [['PHH', 'Wheat', 50]]);
 });
@@ -172,11 +172,40 @@ test('the register opening is split over schemes in the ratio of the month\'s al
         scmTxns: [scm('PHH', 'Wheat', 4599), scm('AAY', 'Wheat', 2288)],
         localTxns: [],
         previous: [],
-        registerOpening: [{ commodity: 'Wheat', opening: -139.38, allotedByScheme: { PHH: 4599, AAY: 2288 } }],
+        register: [{ commodity: 'Wheat', opening: -139.38, allotedByScheme: { PHH: 4599, AAY: 2288 } }],
     });
     const phh = findRow(rows, 'PHH', 'Wheat')!.openingStock;
     const aay = findRow(rows, 'AAY', 'Wheat')!.openingStock;
     assert.equal(phh, -93.08);
     assert.equal(Math.round((phh + aay) * 100) / 100, -139.38);
     assert.equal(findRow(rows, '', 'Wheat'), undefined);
+});
+
+const reg = (commodity: string, figures: { opening?: number; receivedRegular?: number; receivedExtra?: number; allotedByScheme?: Record<string, number> }) =>
+    ({ commodity, opening: 0, receivedRegular: 0, receivedExtra: 0, receivedMoved: 0, ...figures });
+
+test('a month with no SCM data takes the register\'s received, split by allotment', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [],
+        localTxns: [local('PHH', { wheat: 1400 }), local('AAY', { wheat: 293 })],
+        previous: [prev('PHH', 'Wheat', 500), prev('AAY', 'Wheat', 134.5)],
+        register: [reg('Wheat', { opening: 999, receivedRegular: 1500, receivedExtra: 83, allotedByScheme: { PHH: 1548, AAY: 242 } })],
+    });
+    const phh = findRow(rows, 'PHH', 'Wheat')!;
+    const aay = findRow(rows, 'AAY', 'Wheat')!;
+    assert.equal(phh.receivedQty, 1368.99);
+    assert.equal(Math.round((phh.receivedQty + aay.receivedQty) * 100) / 100, 1583);
+    assert.equal(phh.openingStock, 500); // the previous month still gives the opening
+});
+
+test('the register\'s received is not used when the month has SCM data', () => {
+    const rows = buildMonthSummary({
+        ...base,
+        scmTxns: [scm('PHH', 'Wheat', 1000)],
+        localTxns: [],
+        previous: [prev('PHH', 'Wheat', 0)],
+        register: [reg('Wheat', { receivedRegular: 5000, allotedByScheme: { PHH: 1 } })],
+    });
+    assert.equal(findRow(rows, 'PHH', 'Wheat')!.receivedQty, 1000);
 });
