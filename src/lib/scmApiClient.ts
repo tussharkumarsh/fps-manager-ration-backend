@@ -1,3 +1,5 @@
+import { portalFetch } from "./portalFetch";
+
 export interface ShopAllotmentQuery {
     distCode: string;
     distName: string;
@@ -37,7 +39,7 @@ export async function fetchShopAllotment(q: ShopAllotmentQuery, maxAttempts = 3)
     let lastErr: unknown;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-            const res = await fetch(ALLOTMENT_URL, {
+            const res = await portalFetch(ALLOTMENT_URL, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

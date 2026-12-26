@@ -1,3 +1,4 @@
+import { portalFetch } from "../lib/portalFetch";
 import { parseStockRegisterJson } from "../lib/stockRegisterParser";
 import { parseSchemeAllotment, type ShopSchemeAllotment } from "../lib/schemeAllotment";
 import { parseEposJson } from "../lib/eposJsonParser";
@@ -50,7 +51,7 @@ export class GovApiClient {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       let text: string;
       try {
-        const response = await fetch(url, {
+        const response = await portalFetch(url, {
           method: init.method,
           headers: {
             ...(init.body ? { "Content-Type": "application/json" } : {}),
